@@ -1,0 +1,7 @@
+// The research library's own session, started by `hlib`: the library screen
+// full-width, with hx opened to its right the first time a card is opened.
+layout {
+    pane command="hlib" name="library" close_on_exit=true {
+        args "tui"
+    }
+}

@@ -1,0 +1,21 @@
+# hlib — the research library TUI and its zellij session
+
+# List all recipes
+default:
+    @just --list
+
+# Build
+build:
+    cargo build
+
+# Install the `hlib` binary to ~/.cargo/bin
+install:
+    cargo install --path .
+
+# Lint with clippy
+lint:
+    cargo clippy --all-targets
+
+# Run the tests
+test:
+    cargo test

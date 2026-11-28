@@ -1,0 +1,15 @@
+[package]
+name = "hlib"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "A library view of every project's research cards: search, filter by tag, shape and date, related cards, and hx beside it in its own zellij session."
+
+[[bin]]
+name = "hlib"
+path = "src/main.rs"
+
+[dependencies]
+ratatui = "0.30"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
