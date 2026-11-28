@@ -2,6 +2,7 @@
 name = "hlib"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 description = "A library view of every project's research cards: search, filter by tag, shape and date, related cards, and hx beside it in its own zellij session."
 
@@ -9,7 +10,34 @@ description = "A library view of every project's research cards: search, filter 
 name = "hlib"
 path = "src/main.rs"
 
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+exit = "deny"
+as_conversions = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+await_holding_lock = "deny"
+
 [dependencies]
-ratatui = "0.30"
-rusqlite = { version = "0.37", features = ["bundled"] }
-serde_json = "1"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
+
+[profile.release]
+panic = "abort"
+debug = "line-tables-only"

@@ -134,13 +134,16 @@ impl App {
     }
 
     fn step(&mut self, delta: isize) {
-        let len = self.cards.len();
-        if len == 0 {
+        let Some(last) = self.cards.len().checked_sub(1) else {
             return;
-        }
-        let at = self.list.selected().unwrap_or(0) as isize;
-        self.list
-            .select(Some((at + delta).clamp(0, len as isize - 1) as usize));
+        };
+        let at = self.list.selected().unwrap_or(0);
+        let next = if delta < 0 {
+            at.saturating_sub(delta.unsigned_abs())
+        } else {
+            at.saturating_add(delta.unsigned_abs())
+        };
+        self.list.select(Some(next.min(last)));
         self.on_select();
     }
 
@@ -541,7 +544,10 @@ impl App {
     }
 
     fn draw_tag_filter(&self, frame: &mut Frame, over: Rect) {
-        let height = (self.vocab.len() as u16 + 2).min(over.height);
+        let height = u16::try_from(self.vocab.len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(2)
+            .min(over.height);
         let width = over.width.min(40);
         let area = Rect {
             x: over.x + 2,
