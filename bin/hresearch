@@ -3,8 +3,8 @@
 one against the sources it cites — the tool `/research` calls so a file's
 slots, snippets and quotes are verified by code rather than trusted from the
 session that wrote them — and search every project's research files through a
-derived index, with no model in the query path — report cards that fell behind
-a lock, and retract a wrong one — and keep a global store of pinned sources, so
+derived index, with no model in the query path — tag a card, report cards that
+fell behind a lock, and retract a wrong one — and keep a global store of pinned sources, so
 a version-pinned URL fetched once is never fetched again and a new card can be
 seeded from a near miss's sources.
 """
@@ -1204,7 +1204,7 @@ def cmd_list() -> int:
         print(f"{stem}\t{shape}\t{file_field}\t{question}")
     return 0
 
-INDEX_SCHEMA_VERSION = 2
+INDEX_SCHEMA_VERSION = 3
 UNPINNED = "unpinned"
 UNPINNED_REFS = {"latest", "*"}
 VERSION_RE = re.compile(r"^v?(\d+(?:\.\d+)*(?:[-+][\w.]+)?)$")
@@ -1221,7 +1221,9 @@ SYMBOL_KINDS = {
     "derive": "function", "attr": "function", "constant": "constant",
 }
 CAMEL_RE = re.compile(r"\b[A-Z][a-z0-9]+[A-Z]\w*\b|\b[A-Z][a-z]+\w*(?=::)")
-CARD_FILES = ("question.txt", "card.json", "sources.json", "retracted.json")
+CARD_FILES = ("question.txt", "card.json", "sources.json", "retracted.json", "tags.json")
+INDEX_TABLES = ("cards", "crates", "tags", "urls", "idents", "docs")
+TAG_RE = re.compile(r"^[a-z0-9-]+$")
 
 
 def index_path() -> Path:
@@ -1234,9 +1236,8 @@ def open_index() -> sqlite3.Connection:
     conn = sqlite3.connect(index_path(), timeout=30)
     if conn.execute("PRAGMA user_version").fetchone()[0] != INDEX_SCHEMA_VERSION:
         with conn:
-            conn.execute("DROP TABLE IF EXISTS cards")
-            conn.execute("DROP TABLE IF EXISTS crates")
-            conn.execute("DROP TABLE IF EXISTS docs")
+            for table in INDEX_TABLES:
+                conn.execute(f"DROP TABLE IF EXISTS {table}")
             conn.execute(
                 "CREATE TABLE cards (dir TEXT PRIMARY KEY, mtime REAL, project TEXT,"
                 " topic TEXT, task TEXT, stem TEXT, date TEXT, shape TEXT,"
@@ -1244,9 +1245,13 @@ def open_index() -> sqlite3.Connection:
             )
             conn.execute("CREATE TABLE crates (dir TEXT, crate TEXT, version TEXT)")
             conn.execute("CREATE INDEX crates_dir ON crates(dir)")
+            for table, col in (("tags", "tag"), ("urls", "url"), ("idents", "ident")):
+                conn.execute(f"CREATE TABLE {table} (dir TEXT, {col} TEXT)")
+                conn.execute(f"CREATE INDEX {table}_dir ON {table}(dir)")
+                conn.execute(f"CREATE INDEX {table}_{col} ON {table}({col})")
             conn.execute(
                 "CREATE VIRTUAL TABLE docs USING fts5(dir UNINDEXED, question, body,"
-                " idents, urls, tokenize=\"unicode61 tokenchars '_'\")"
+                " idents, urls, tags, tokenize=\"unicode61 tokenchars '_'\")"
             )
             conn.execute(f"PRAGMA user_version = {INDEX_SCHEMA_VERSION}")
     return conn
@@ -1357,14 +1362,14 @@ def index_card(conn, d: Path, rendered: Path, mtime: float) -> None:
         reason = retraction["reason"]
     qpath = d / "question.txt"
     question = qpath.read_text().strip() if qpath.exists() else ""
+    tags = read_tags(d)
     strings = []
     card_strings(card, strings)
     body = "\n".join(strings)
     pairs = [c for c in (crate_of(u) for u in urls) if c is not None]
     crate, version = primary_crate(pairs)
-    conn.execute("DELETE FROM cards WHERE dir = ?", (key,))
-    conn.execute("DELETE FROM crates WHERE dir = ?", (key,))
-    conn.execute("DELETE FROM docs WHERE dir = ?", (key,))
+    for table in INDEX_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE dir = ?", (key,))
     conn.execute(
         "INSERT INTO cards VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (key, mtime, project, topic, task, d.name, d.name[:10],
@@ -1373,9 +1378,13 @@ def index_card(conn, d: Path, rendered: Path, mtime: float) -> None:
     conn.executemany(
         "INSERT INTO crates VALUES (?,?,?)", [(key, n, v) for n, v in sorted(set(pairs))]
     )
+    idents = card_idents(urls, body)
+    conn.executemany("INSERT INTO tags VALUES (?,?)", [(key, t) for t in tags])
+    conn.executemany("INSERT INTO urls VALUES (?,?)", [(key, u) for u in sorted(set(urls))])
+    conn.executemany("INSERT INTO idents VALUES (?,?)", [(key, i) for i in idents.split()])
     conn.execute(
-        "INSERT INTO docs VALUES (?,?,?,?,?)",
-        (key, question, body, card_idents(urls, body), " ".join(urls)),
+        "INSERT INTO docs VALUES (?,?,?,?,?,?)",
+        (key, question, body, idents, " ".join(urls), " ".join(tags)),
     )
 
 
@@ -1390,7 +1399,7 @@ def refresh_index(conn) -> None:
             if stored.get(key) != mtime:
                 index_card(conn, d, rendered, mtime)
         for key in set(stored) - seen:
-            for table in ("cards", "crates", "docs"):
+            for table in INDEX_TABLES:
                 conn.execute(f"DELETE FROM {table} WHERE dir = ?", (key,))
 
 
@@ -1470,8 +1479,11 @@ def fts_query(terms: list) -> str:
     return " AND ".join(quoted)
 
 
-def query_cards(conn, terms: list, crate_filter, shape, project) -> list:
+def query_cards(conn, terms: list, crate_filter, shape, project, tags=()) -> list:
     where, params = ["c.retracted IS NULL"], []
+    for tag in tags:
+        where.append("EXISTS (SELECT 1 FROM tags g WHERE g.dir = c.dir AND g.tag = ?)")
+        params.append(tag)
     query = fts_query(terms)
     cols = ("c.dir, c.project, c.topic, c.task, c.date, c.shape, c.primary_crate,"
             " c.primary_version, c.question, c.path, docs.idents, docs.urls")
@@ -1505,10 +1517,10 @@ def query_cards(conn, terms: list, crate_filter, shape, project) -> list:
     return [dict(zip(keys, row)) for row in conn.execute(f"{sql} ORDER BY {order}", params)]
 
 
-def cmd_search(terms: list, crate_filter, shape, project) -> int:
+def cmd_search(terms: list, crate_filter, shape, project, tags) -> int:
     conn = open_index()
     refresh_index(conn)
-    rows = query_cards(conn, terms, crate_filter, shape, project)
+    rows = query_cards(conn, terms, crate_filter, shape, project, tags)
     conn.close()
     if not rows:
         return 1
@@ -1561,6 +1573,49 @@ def cmd_stale(lock_arg) -> int:
             print(f"{date} {shape} {crate}@{version} -> {newest} {question}  {path}")
             listed += 1
     return 0 if listed else 1
+
+
+def read_tags(d: Path) -> list:
+    raw = read_json(d / "tags.json", [])
+    if not isinstance(raw, list):
+        return []
+    return sorted({t for t in raw if isinstance(t, str) and TAG_RE.match(t)})
+
+
+def cmd_tag(card_arg: str, tags: list, remove: bool) -> int:
+    d, card_md = card_source_dir(card_arg)
+    if not (d / "card.json").exists():
+        print(f"tag: no card at {card_arg}", file=sys.stderr)
+        return 1
+    bad = [t for t in tags if not TAG_RE.match(t)]
+    if bad:
+        print(f"tag: not a tag (lowercase letters, digits, '-'): {' '.join(bad)}", file=sys.stderr)
+        return 2
+    current = set(read_tags(d))
+    current = current - set(tags) if remove else current | set(tags)
+    (d / "tags.json").write_text(json.dumps(sorted(current)) + "\n")
+    print(" ".join(sorted(current)))
+    return 0
+
+
+def cmd_tags() -> int:
+    conn = open_index()
+    refresh_index(conn)
+    rows = conn.execute(
+        "SELECT g.tag, COUNT(*) FROM tags g JOIN cards c ON c.dir = g.dir"
+        " WHERE c.retracted IS NULL GROUP BY g.tag ORDER BY COUNT(*) DESC, g.tag"
+    ).fetchall()
+    conn.close()
+    for tag, count in rows:
+        print(f"{count}\t{tag}")
+    return 0
+
+
+def cmd_refresh() -> int:
+    conn = open_index()
+    refresh_index(conn)
+    conn.close()
+    return 0
 
 
 def cmd_retract(card_arg: str, reason: str) -> int:
@@ -1673,6 +1728,15 @@ def main(argv) -> int:
     p_search.add_argument("--crate", default=None)
     p_search.add_argument("--shape", choices=SHAPES, default=None)
     p_search.add_argument("--project", default=None)
+    p_search.add_argument("--tag", action="append", default=[])
+
+    p_tag = sub.add_parser("tag")
+    p_tag.add_argument("card")
+    p_tag.add_argument("tags", nargs="+")
+    p_tag.add_argument("--remove", action="store_true")
+
+    sub.add_parser("tags")
+    sub.add_parser("refresh")
 
     p_symbols = sub.add_parser("symbols")
     p_symbols.add_argument("query", nargs="?", default="")
@@ -1697,7 +1761,13 @@ def main(argv) -> int:
     if args.command == "check":
         return cmd_check(args.card, args.live, args.require)
     if args.command == "search":
-        return cmd_search(args.terms, args.crate, args.shape, args.project)
+        return cmd_search(args.terms, args.crate, args.shape, args.project, args.tag)
+    if args.command == "tag":
+        return cmd_tag(args.card, args.tags, args.remove)
+    if args.command == "tags":
+        return cmd_tags()
+    if args.command == "refresh":
+        return cmd_refresh()
     if args.command == "symbols":
         return cmd_symbols(args.query)
     if args.command == "stale":
