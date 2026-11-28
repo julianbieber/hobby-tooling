@@ -58,6 +58,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "    just install-mcps      the general-purpose MCP servers (Rust build)"
     @echo "    just install-dash      the hdash work dashboard (Rust build)"
     @echo "    just install-atlas     the Bevy app atlas (Rust build)"
+    @echo "    just install-hlib      the research library TUI (Rust build)"
     @echo "    just install-mml       forked HMML language server (Rust build)"
     @echo "    just install-struct    HSTRUCT structure checker + server (Rust build)"
     @echo "    just install-research  .hresearch link-opening language server (Rust build)"
@@ -70,7 +71,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "════════════════════════════════════════════════════════════════"
 
 # Bootstrap plus every optional Rust build and the MCP servers.
-bootstrap-full: bootstrap install-mcps install-dash install-atlas install-mml install-struct install-research install-lsps
+bootstrap-full: bootstrap install-mcps install-dash install-atlas install-hlib install-mml install-struct install-research install-lsps
     @echo "Full install done. Still need: chobby, then /login."
 
 # Say so when invoked from a worktree — the install still targets the main checkout,
@@ -243,6 +244,7 @@ install-shell: _root-notice
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl"
     @rm -f "{{ZJ_LAYOUTS}}/hobby-auto.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/notes-task.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl"
+    @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/hlib.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-notes" "{{BIN_DIR}}/zj-notes"
 
 # Add `use hwt.nu *` / `use hcdev.nu *` to config.nu (idempotent)
@@ -312,6 +314,10 @@ install-dash:
 # A Bevy workspace's plugins, components and resources as linked HTML, from rustdoc JSON
 install-atlas:
     cd tools/hatlas && cargo install --path . --locked
+
+# The research library: every project's cards in a zellij session of its own; needs `hresearch` and the hlib layout (install-chobby, install-shell)
+install-hlib:
+    cd tools/hlib && cargo install --path .
 
 # `lsps/` vendors four servers that used to be buildable only from the work checkout,
 # which left a hobby-only machine unable to install them at all. They keep their
@@ -401,6 +407,7 @@ test:
     cd mcps/tree-extract && cargo test --locked
     cd tools/hdash && cargo test --workspace --locked
     cd tools/hatlas && cargo test --locked
+    cd tools/hlib && cargo test --locked
 
 # ---------------------------------------------------------------------------
 # Uninstall
@@ -413,7 +420,7 @@ test:
 uninstall:
     #!/usr/bin/env bash
     set -euo pipefail
-    rm -f "{{NU_DIR}}/hwt.nu" "{{NU_DIR}}/hcdev.nu" "{{ZJ_LAYOUTS}}/hobby-dev.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl"
+    rm -f "{{NU_DIR}}/hwt.nu" "{{NU_DIR}}/hcdev.nu" "{{ZJ_LAYOUTS}}/hobby-dev.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/haspect" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes"
     rm -f "$HOME/fun_worktrees/CLAUDE.md"
     rm -f "{{CONFIG_DIR}}/settings.json" "{{CONFIG_DIR}}/CLAUDE.md"

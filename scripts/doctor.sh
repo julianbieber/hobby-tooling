@@ -105,7 +105,8 @@ for f in "config.kdl" "layouts/hobby-dev.kdl" "layouts/hobby-claude.kdl"; do
     fi
 done
 for pair in "bin/zj-notes:$HOME/.local/bin/zj-notes" \
-            "dotfiles/zellij/layouts/notes-task.kdl:$ZJ/layouts/notes-task.kdl"; do
+            "dotfiles/zellij/layouts/notes-task.kdl:$ZJ/layouts/notes-task.kdl" \
+            "dotfiles/zellij/layouts/hlib.kdl:$ZJ/layouts/hlib.kdl"; do
     src="$HERE/../${pair%%:*}"
     dst="${pair#*:}"
     name=$(basename "$dst")
@@ -151,6 +152,7 @@ echo "Optional extras"
 if command -v hdash >/dev/null 2>&1; then ok "hdash built"; else warn "hdash not built" "just install-dash"; fi
 if command -v htab >/dev/null 2>&1; then ok "htab built"; else warn "htab not built (the Claude-mode overview pane)" "just install-dash"; fi
 if command -v hatlas >/dev/null 2>&1; then ok "hatlas built"; else warn "hatlas not built" "just install-atlas"; fi
+if command -v hlib >/dev/null 2>&1; then ok "hlib built"; else warn "hlib not built (the research library)" "just install-hlib"; fi
 # The two dashboards hdash replaces. Reported so a machine that installed them before the
 # merge is told to reclaim the names, rather than silently keeping two stale binaries.
 for b in hwt-overview hgh-issues; do
