@@ -13,6 +13,11 @@ usage:
   hlib tui    the library screen itself (the pane that session runs)";
 
 fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .without_time()
+        .with_target(false)
+        .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args
         .iter()
@@ -27,14 +32,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         _ => {
-            eprintln!("{USAGE}");
+            tracing::error!("unknown arguments");
+            tracing::info!("{USAGE}");
             return ExitCode::from(2);
         }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("hlib: {e}");
+            tracing::error!(error = %e, "hlib failed");
             ExitCode::FAILURE
         }
     }
