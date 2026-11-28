@@ -55,6 +55,20 @@ the JSON to answer in shape `<x>` and render again. Never re-run `new` to get
 a different shape than the one it already picked; that is what `--shape` on
 the original `new` call is for.
 
+## Tag it, before the reply
+
+Every shape's last step is a one-line reply. Before it, once the file has
+rendered, tag the card so it can be found again by topic:
+
+```
+hresearch tags
+hresearch tag <dir> <tag>...
+```
+
+Pick 1–4 tags naming what the card is *about* (`tilemap`, `collision`,
+`asset-loading`). Reuse a tag `hresearch tags` lists whenever one fits;
+coin a new one only when none does. A tag is `[a-z0-9-]+`.
+
 ## Answer-card
 
 4. Fill the slots:

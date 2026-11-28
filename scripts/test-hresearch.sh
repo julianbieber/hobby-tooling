@@ -1105,6 +1105,74 @@ else
 fi
 rm -f "$SEED_DIR/retracted.json"
 
+# tag-sorted: `tag` adds to tags.json, sorted and deduplicated, and prints the card's tags
+TAG_OUT=$("$HRESEARCH" tag "$STALE_CARD" tilemap grid tilemap 2>&1)
+if [ "$TAG_OUT" = "grid tilemap" ] && [ "$(cat "$STALE_DIR/tags.json")" = '["grid", "tilemap"]' ]; then
+    pass tag-sorted
+else
+    fail tag-sorted "out=$TAG_OUT file=$(cat "$STALE_DIR/tags.json" 2>&1)"
+fi
+
+# tag-invalid: a tag outside [a-z0-9-] is refused with exit 2 and tags.json is unchanged
+"$HRESEARCH" tag "$STALE_CARD" "Bad Tag" >/dev/null 2>&1; TAG_BAD_RC=$?
+if [ "$TAG_BAD_RC" -eq 2 ] && [ "$(cat "$STALE_DIR/tags.json")" = '["grid", "tilemap"]' ]; then
+    pass tag-invalid
+else
+    fail tag-invalid "rc=$TAG_BAD_RC file=$(cat "$STALE_DIR/tags.json" 2>&1)"
+fi
+
+# tag-unknown: tagging a card that does not exist exits 1
+"$HRESEARCH" tag "$SEARCH_NOTES/sa/topic/task/research/no-such-card.hresearch" x >/dev/null 2>&1; TAG_UNKNOWN_RC=$?
+if [ "$TAG_UNKNOWN_RC" -eq 1 ]; then
+    pass tag-unknown
+else
+    fail tag-unknown "rc=$TAG_UNKNOWN_RC"
+fi
+
+# tags-counts: `tags` lists every tag with its card count, most used first
+"$HRESEARCH" tag "$SEED_DIR" tilemap >/dev/null
+TAGS_OUT=$("$HRESEARCH" tags)
+if [ "$TAGS_OUT" = "$(printf '2\ttilemap\n1\tgrid')" ]; then
+    pass tags-counts
+else
+    fail tags-counts "$TAGS_OUT"
+fi
+
+# search-tag: --tag keeps only cards carrying the tag, and a tag is matched as search text
+if search "$TMP" --tag grid | grep -q "how to draw a tilemap grid" \
+    && [ "$(search "$TMP" --tag grid | wc -l)" -eq 1 ] \
+    && search "$TMP" grid | grep -q "how to draw a tilemap grid"; then
+    pass search-tag
+else
+    fail search-tag "$(search "$TMP" --tag grid 2>&1)"
+fi
+
+# tag-remove: --remove drops the tag, and search --tag no longer lists the card
+"$HRESEARCH" tag --remove "$STALE_CARD" grid >/dev/null
+if [ "$(cat "$STALE_DIR/tags.json")" = '["tilemap"]' ] && [ -z "$(search "$TMP" --tag grid)" ]; then
+    pass tag-remove
+else
+    fail tag-remove "file=$(cat "$STALE_DIR/tags.json" 2>&1)"
+fi
+
+# refresh-schema: `refresh` prints nothing and leaves an index at schema 3 with one row per tag, url and ident
+REFRESH_OUT=$(cd "$TMP" && "$HRESEARCH" refresh)
+SCHEMA=$(python3 - "$XDG_CACHE_HOME/hresearch/index.sqlite" "$STALE_DIR" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+d = sys.argv[2]
+print(c.execute("PRAGMA user_version").fetchone()[0],
+      [r[0] for r in c.execute("SELECT tag FROM tags WHERE dir = ?", (d,))],
+      c.execute("SELECT COUNT(*) FROM urls WHERE dir = ?", (d,)).fetchone()[0] > 0,
+      c.execute("SELECT COUNT(*) FROM idents WHERE dir = ?", (d,)).fetchone()[0] > 0)
+PY
+)
+if [ -z "$REFRESH_OUT" ] && [ "$SCHEMA" = "3 ['tilemap'] True True" ]; then
+    pass refresh-schema
+else
+    fail refresh-schema "out=$REFRESH_OUT schema=$SCHEMA"
+fi
+
 if [ "$FAILED" -eq 0 ]; then
     echo "SELFTEST OK"
     exit 0

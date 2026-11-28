@@ -82,6 +82,8 @@ research/sources/<stem>/
   sources.json                             [{id, url, fetched}]
   <id>.txt                                 the stored, fetched text of that source
   card.json                                the slots — the card's actual input
+  tags.json                                ["tag", …] — written only by `hresearch tag`
+  retracted.json                           {reason, retracted} — written only by `retract`
 ```
 
 `<stem>` is `<date>-<slug>`, deduplicated with a `-2`, `-3`, … suffix.
@@ -91,9 +93,11 @@ research/sources/<stem>/
 `hresearch search` reads `~/.cache/hresearch/index.sqlite` (under
 `$XDG_CACHE_HOME` when set), a SQLite FTS5 index over every project's
 `notes/*/*/*/research/sources/*/`. It is derived and never committed: every
-search first re-indexes any card whose `question.txt`, `card.json`,
-`sources.json` or `.hresearch` changed, and drops cards that are gone, so there
-is no rebuild command. Deleting the file is always safe. No model is in the
+query first re-indexes any card whose `question.txt`, `card.json`,
+`sources.json`, `tags.json`, `retracted.json` or `.hresearch` changed, and drops
+cards that are gone, so nothing has to be rebuilt by hand; `hresearch refresh`
+does only that step, for a reader that opens the file itself. Deleting the file
+is always safe. No model is in the
 query path.
 
 A sources dir counts as a card only once it has both `card.json` and its
@@ -102,8 +106,21 @@ rendered `.hresearch`; an unanswered question is not indexed.
 Indexed per card: the question, every string in `card.json` (verdict, steps,
 snippet, quotes, matrix cells, figure lines, caption), Rust identifiers from
 docs.rs item URLs (`struct.TilemapChunk.html`) and CamelCase names in that text,
-every URL in `sources.json`, and project/topic/task. Terms match as prefixes
-and are ANDed: `tile` finds `tilemap`.
+every URL in `sources.json`, its tags, and project/topic/task. Terms match as
+prefixes and are ANDed: `tile` finds `tilemap`.
+
+**The schema is a contract.** `hlib` (`tools/hlib`) reads the file directly, so
+`PRAGMA user_version` (3) names the layout both sides agree on: `cards`,
+`crates(dir, crate, version)`, `tags(dir, tag)`, `urls(dir, url)`,
+`idents(dir, ident)` and the FTS5 table `docs(dir, question, body, idents, urls,
+tags)`. A change to any of them bumps the version in `bin/hresearch` and
+`SCHEMA_VERSION` in `tools/hlib/src/index.rs` together; `hlib` refuses an index
+of any other version rather than misreading it.
+
+**Tags** are free-form, `[a-z0-9-]+`, kept sorted and deduplicated in
+`tags.json` beside the card. `/research` tags each card it renders, preferring
+tags `hresearch tags` already lists; `hlib` adds and removes them by hand. Both
+go through `hresearch tag`, so it is the only writer of the file.
 
 **crate@version** comes from the cited URLs:
 
@@ -307,8 +324,12 @@ hresearch fetch <dir> <url>         fetch and store a source, print its id (`(ca
 hresearch render <dir> - <<JSON     validate card.json/matrix and write the file
 hresearch check <card.hresearch> [--live] [--require <slot>]...
 hresearch list                      one line per question in this task's research/
-hresearch search [<term>...] [--crate <name>[@<ver>]] [--shape card|matrix|figure] [--project <p>]
+hresearch search [<term>...] [--crate <name>[@<ver>]] [--shape card|matrix|figure] [--project <p>] [--tag <t>]...
                                      search every project's cards, from any directory
+hresearch tag <card> <tag>... [--remove]
+                                     add (or remove) tags, print the card's tags after
+hresearch tags                      every tag with its card count, most used first
+hresearch refresh                   bring the index up to date, print nothing
 hresearch stale [--lock <Cargo.lock>]
                                      cards pinned below the lock, a report only
 hresearch retract <card.hresearch> "<reason>"
@@ -330,8 +351,12 @@ path relative to the notes dir, or `-` before it's rendered.
 
 `search` prints `<date> <shape> <crate@ver> <tag> <question>  <path>` per hit,
 best match first (newest first with no terms), `<path>` being the absolute
-`.hresearch` path after two spaces. It exits 1 with nothing on stdout when
-nothing matches. See [The index](#the-index).
+`.hresearch` path after two spaces. Each `--tag` keeps only cards carrying it.
+It exits 1 with nothing on stdout when nothing matches.
+
+`tag` takes the card as `retract` does, a `.hresearch` path or its sources dir;
+a missing card exits 1 and a tag outside `[a-z0-9-]+` exits 2, writing nothing.
+`tags` prints `<count>\t<tag>` per line, retracted cards not counted. See [The index](#the-index).
 
 `fetch` and `render` both refuse a `dir` that isn't one of the current task's
 own sources dirs — a dir belonging to another task, or one `new` never
