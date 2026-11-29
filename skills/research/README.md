@@ -2,18 +2,18 @@
 
 | Field        | Value                                    |
 | ------------ | ----------------------------------------- |
-| Type         | skill + CLI tool (`bin/hresearch`)        |
-| Install path | `~/.claude-hobby/commands/research.md`, `hresearch` on `PATH` |
+| Type         | skill + CLI tool (`tools/hresearch`)      |
+| Install path | `~/.claude-hobby/commands/research.md`, `hresearch` in `~/.cargo/bin` |
 | Owner        | @julianbieber                             |
-| Dependencies | python3 (stdlib only)                     |
+| Dependencies | cargo (to build `hresearch`)              |
 | Status       | experimental                              |
 
 ## Why
 
 Research answers any question in any project with a concise result. Reading
 LLM-generated prose as a research result isn't wanted, so a question gets
-answered as a **card**: a fixed set of slots, each either filled with something
-checkable or explicitly left empty — never a paragraph. Research writes no
+answered as a **card**: the slots the question needs, each filled with something
+checkable — never a paragraph. Research writes no
 code; it may read the project and refer to parts of it by `path:line`.
 
 ## Picking the shape
@@ -53,24 +53,26 @@ names.
 ## The card screen
 
 A `.hresearch` file, `research/<date>-<slug>.hresearch`, one per question —
-Helix highlights it through `tree-sitter-hresearch` (in the Helix fork), the snippet as Rust,
-and `gd` on a link, or on a `[k]` ref, opens it in the browser
-(`lsps/hobby-research-lsp`):
+Helix highlights it through `tree-sitter-hresearch` (in the Helix fork), and `gd`
+on a link, or on a `[k]` ref, opens it in the browser (`lsps/hobby-research-lsp`):
 
 ```
-┌ <question>                                              <date> ┐
-│ verdict   <the answer, 1-2 items>                                │
-│ how       1. <step>  2. <step>  …                                │
-│ snippet   <code copied verbatim from a fetched source>           │
-│           ↳ <link>#L<a>-L<b> [k]                                 │
-│ breaks    "<a caveat, the source's own words>"                   │
-│           — <url> [k]                                            │
-│ source    [k] <url>                                              │
-└──────────────────────────────────────────────────────────────────┘
+<question>  <date>
+
+verdict  <the answer> [k]
+how      1. <step> [k]
+         2. <step> [unsourced]
+snippet  <code copied verbatim from a fetched source>
+         ↳ <link>#L<a>-L<b> [k]
+breaks   "<a caveat, the source's own words>"
+         — <url> [k]
+source   [k] <url>
 ```
 
-Every claim traces to a link (`[k]`) or is shown `[unsourced]`. A slot with
-nothing honest to fill renders `empty: <reason>`. No prose anywhere in it.
+Only the slots the card fills are there, always in this order, and every item is
+one line — long ones run on, for the editor to wrap. Every claim traces to a link
+(`[k]`) or is shown `[unsourced]`. A composed snippet ends `↳ composed`, and one in
+another language than Rust names it first: `↳ toml · composed [k]`.
 
 ## File layout
 
@@ -96,8 +98,7 @@ research/sources/<stem>/
 query first re-indexes any card whose `question.txt`, `card.json`,
 `sources.json`, `tags.json`, `retracted.json` or `.hresearch` changed, and drops
 cards that are gone, so nothing has to be rebuilt by hand; `hresearch refresh`
-does only that step, for a reader that opens the file itself. Deleting the file
-is always safe. No model is in the
+does only that step. Deleting the file is always safe. No model is in the
 query path.
 
 A sources dir counts as a card only once it has both `card.json` and its
@@ -109,18 +110,18 @@ docs.rs item URLs (`struct.TilemapChunk.html`) and CamelCase names in that text,
 every URL in `sources.json`, its tags, and project/topic/task. Terms match as
 prefixes and are ANDed: `tile` finds `tilemap`.
 
-**The schema is a contract.** `hlib` (`tools/hlib`) reads the file directly, so
-`PRAGMA user_version` (3) names the layout both sides agree on: `cards`,
-`crates(dir, crate, version)`, `tags(dir, tag)`, `urls(dir, url)`,
-`idents(dir, ident)` and the FTS5 table `docs(dir, question, body, idents, urls,
-tags)`. A change to any of them bumps the version in `bin/hresearch` and
-`SCHEMA_VERSION` in `tools/hlib/src/index.rs` together; `hlib` refuses an index
-of any other version rather than misreading it.
+**The schema has one definition**, the `hresearch` lib's `index` module, and
+every reader — the CLI, `hlib` and `hobby-research-lsp` — goes through it rather
+than through the file. `PRAGMA user_version` (`SCHEMA_VERSION`, 3) names the
+layout: `cards`, `crates(dir, crate, version)`, `tags(dir, tag)`,
+`urls(dir, url)`, `idents(dir, ident)` and the FTS5 table `docs(dir, question,
+body, idents, urls, tags)`. A change to any of them bumps the version; an index
+of any other version is rebuilt on open.
 
 **Tags** are free-form, `[a-z0-9-]+`, kept sorted and deduplicated in
 `tags.json` beside the card. `/research` tags each card it renders, preferring
 tags `hresearch tags` already lists; `hlib` adds and removes them by hand. Both
-go through `hresearch tag`, so it is the only writer of the file.
+go through the lib's `set_tags`, so it is the only writer of the file.
 
 **crate@version** comes from the cited URLs:
 
@@ -146,9 +147,8 @@ root, or else the only `*/Cargo.lock` one level below the root:
 | `-` | outside a worktree, no lock found, or the crate is not in it |
 
 **`space S`** in Helix, from any `.rs` or `.md` buffer, lists the same cards:
-`hobby-research-lsp` answers `workspace/symbol` by running `hresearch symbols
-<query>` from the workspace root, which uses the index, filters and tag above and
-prints a JSON array. Each card yields its question, the identifiers it cites and
+`hobby-research-lsp` answers `workspace/symbol` from the lib's `Index::symbols`,
+for the workspace root, which uses the index, filters and tag above. Each card yields its question, the identifiers it cites and
 its `crate@version`; the picker's container column reads
 `<project>/<task> <crate>@<version> <tag>`, and Enter opens the card at the line
 naming the identifier. `just install-research` installs it; the Helix fork's config attaches it.
@@ -191,14 +191,26 @@ is always safe.
   "breaks":  [ {"quote": "...", "src": 1} ] }
 ```
 
-Any slot may instead be `{"empty": "<reason>"}`. `src` is optional on
-`verdict`/`how` items (a missing one renders `[unsourced]`), and **required**
-on `snippet` and every `breaks` item.
+Every slot is optional and a card needs at least one; leave a slot out rather
+than writing it empty. `verdict` holds up to 4 items and `how` up to 10, each a
+single line of any length. `src` is optional on `verdict`/`how` items (a missing
+one renders `[unsourced]`), and **required** on every `breaks` item and on a
+copied snippet.
+
+A snippet the source gives only in prose — a `Cargo.toml` entry, a feature list —
+is written by hand and marked composed; it is not checked, and `src` is optional:
+
+```json
+"snippet": {"code": "[dependencies]\nbevy_rand = { version = \"0.16\", features = [\"wyrand\"] }",
+            "composed": true, "lang": "toml", "src": 1}
+```
+
+`lang` names the snippet's language, Rust when absent.
 
 ## The verbatim rule
 
-A `snippet`'s code and a `breaks` quote must appear, whitespace-normalised, in
-the stored text of the source they cite — `hresearch render` refuses to write
+A copied `snippet`'s code and a `breaks` quote must appear, whitespace-normalised,
+in the stored text of the source they cite — `hresearch render` refuses to write
 the card otherwise. `hresearch check --live <card.hresearch>` re-fetches those
 sources fresh and re-runs the same check, which is how a card is audited after
 the fact rather than only trusted at write time.
@@ -222,7 +234,7 @@ verdict        | start here        |                  |               |
 [2] <url>
 ```
 
-**Criteria are chosen per question** — 1–4 of them, named in the matrix JSON's
+**Criteria are chosen per question** — 1–6 of them, named in the matrix JSON's
 `criteria` list — because what techniques differ on depends on the question,
 not on the project. "One row per criterion" stays checkable against that list.
 Two rows are fixed and are never criteria:
@@ -258,18 +270,18 @@ no longer validates.
 
 Rules `render` enforces:
 
-- 2–5 options, unique `name`s, each ≤ 32 chars.
-- `criteria` is a list of 1–4 unique names, each a single line of ≤ 4 words
-  and ≤ 32 chars, none of them `precedent` or `verdict`.
+- 2–6 options, unique `name`s, each ≤ 60 chars.
+- `criteria` is a list of 1–6 unique names, each a single line of ≤ 8 words
+  and ≤ 60 chars, none of them `precedent` or `verdict`.
 - Every option's `cells` has exactly the listed criteria plus `precedent`, no
   extras.
-- A non-precedent cell's `text` is a single line, ≤ 32 chars and ≤ 4 words
+- A non-precedent cell's `text` is a single line, ≤ 60 chars and ≤ 8 words
   (a cited `[k]` suffix doesn't count as a word); `src` is optional and must
   be in `sources.json`.
 - A `precedent` cell is exactly `{"src": k}` (k in `sources.json`) or
   `{"none": true}` — never a `text` cell.
 - `verdict.option` must name exactly one option; `verdict.text` is a
-  single line of ≤ 4 words.
+  single line of ≤ 8 words.
 
 ## The mechanism-figure screen
 
@@ -321,9 +333,8 @@ Rules `render` enforces:
 hresearch new "<question>" [--shape card|matrix|figure] [--seed <card>]
                                      create the sources dir, print its path
 hresearch fetch <dir> <url>         fetch and store a source, print its id (`(cached)` when served from the store)
-hresearch render <dir> - <<JSON     validate card.json/matrix and write the file
+hresearch render <dir> [-] <<JSON   validate the card JSON (stdin, or card.json) and write the file
 hresearch check <card.hresearch> [--live] [--require <slot>]...
-hresearch list                      one line per question in this task's research/
 hresearch search [<term>...] [--crate <name>[@<ver>]] [--shape card|matrix|figure] [--project <p>] [--tag <t>]...
                                      search every project's cards, from any directory
 hresearch tag <card> <tag>... [--remove]
@@ -345,10 +356,6 @@ only applies to a card's slots — on a matrix or a figure it fails with
 byte-identical to a re-render of its `card.json` — a hand edit to the file
 fails it, for any shape.
 
-`list` prints `<stem>\t<shape>\t<file>\t<question>` for every question under
-the current task's `research/sources/`, `<file>` being the rendered `.hresearch`'s
-path relative to the notes dir, or `-` before it's rendered.
-
 `search` prints `<date> <shape> <crate@ver> <tag> <question>  <path>` per hit,
 best match first (newest first with no terms), `<path>` being the absolute
 `.hresearch` path after two spaces. Each `--tag` keeps only cards carrying it.
@@ -366,5 +373,5 @@ session's answers out of another task's `research/`.
 
 ## Install
 
-`just install-chobby` links `hresearch` onto `PATH`; `just install-skills`
-links `/research`.
+`just install-hresearch` builds `tools/hresearch` into `~/.cargo/bin`; `just
+install-skills` links `/research`.

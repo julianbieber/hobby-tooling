@@ -46,7 +46,7 @@ default:
 # ---------------------------------------------------------------------------
 
 # Everything a new machine needs, in dependency order. Safe to re-run.
-bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby install-conversation install-shell wire-nushell install-hooks install-skills install-claude-md
+bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby install-hresearch install-conversation install-shell wire-nushell install-hooks install-skills install-claude-md
     @echo ""
     @echo "════════════════════════════════════════════════════════════════"
     @echo "Core install done. One manual step remains — the login is"
@@ -155,8 +155,6 @@ install-chobby: _root-notice
     rm -f "{{BIN_DIR}}/hauto"
     ln -sf "{{REPO_ROOT}}/bin/haspect" "{{BIN_DIR}}/haspect"
     echo "  linked haspect -> {{BIN_DIR}}/haspect"
-    ln -sf "{{REPO_ROOT}}/bin/hresearch" "{{BIN_DIR}}/hresearch"
-    echo "  linked hresearch -> {{BIN_DIR}}/hresearch"
     ln -sf "{{REPO_ROOT}}/bin/happ" "{{BIN_DIR}}/happ"
     echo "  linked happ -> {{BIN_DIR}}/happ"
     case ":$PATH:" in
@@ -315,7 +313,12 @@ install-dash:
 install-atlas:
     cd tools/hatlas && cargo install --path . --locked
 
-# The research library: every project's cards in a zellij session of its own; needs `hresearch` and the hlib layout (install-chobby, install-shell)
+# The research CLI `/research` runs; the link removed is where the script it replaces was installed
+install-hresearch:
+    rm -f "{{BIN_DIR}}/hresearch"
+    cd tools/hresearch && cargo install --path . --locked
+
+# The research library: every project's cards in a zellij session of its own; needs the hlib layout (install-shell)
 install-hlib:
     cd tools/hlib && cargo install --path .
 

@@ -32,7 +32,7 @@ dotfiles/
   nushell/{hwt.nu, hcdev.nu}          # symlinked into ~/.config/nushell/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
   claude-md/                          # symlinked into ~/.claude-hobby/ and ~/fun_worktrees/
-bin/{chobby, haspect, happ, hresearch, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
+bin/{chobby, haspect, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
@@ -42,6 +42,7 @@ lsps/{claude,claude-skills,treesitter-class,path}-lsp/   # vendored from the wor
 mcps/{just-mcp, lsp-mcp, tree-extract}/   # vendored from the work checkout
 tools/hdash/                          # the work dashboard and htab, the Claude-mode overview pane (ratatui)
 tools/hatlas/                         # a Bevy app's linked HTML atlas, from rustdoc JSON
+tools/{hresearch, hlib}/              # the research CLI and its lib, and the research library TUI
 ```
 
 ## An issue is a notes file, because these repos have one author
