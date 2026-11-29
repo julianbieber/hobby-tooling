@@ -32,8 +32,8 @@ disallowed_types = "deny"
 await_holding_lock = "deny"
 
 [dependencies]
+hresearch = { path = "../hresearch" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
-rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }

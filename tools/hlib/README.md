@@ -5,7 +5,7 @@
 | Type         | terminal app (ratatui) in its own zellij session                   |
 | Binary       | `hlib`                                                             |
 | Owner        | @julianbieber                                                      |
-| Dependencies | `hresearch` and `zellij` on PATH, the `hlib` zellij layout         |
+| Dependencies | the `hresearch` lib, `zellij` on PATH, the `hlib` zellij layout    |
 | Status       | experimental                                                       |
 
 ## Description
@@ -50,8 +50,8 @@ exited is replaced.
 
 ## Data
 
-`hlib` reads the index `hresearch` derives (`~/.cache/hresearch/index.sqlite`), running
-`hresearch refresh` first, and writes nothing to it. Tag edits go through `hresearch tag`.
+`hlib` reads the research index (`~/.cache/hresearch/index.sqlite`) through the `hresearch`
+lib, which brings it up to date on every open. Tag edits go through the lib's `set_tags`.
 The schema contract is in `skills/research/README.md`, *The index*.
 
 ## Install
