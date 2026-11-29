@@ -1,0 +1,21 @@
+# hresearch — the research CLI and the index library
+
+# List all recipes
+default:
+    @just --list
+
+# Build
+build:
+    cargo build
+
+# Install the `hresearch` binary to ~/.cargo/bin
+install:
+    cargo install --path .
+
+# Lint with clippy
+lint:
+    cargo clippy --all-targets
+
+# Run the tests
+test:
+    cargo test
