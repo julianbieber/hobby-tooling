@@ -1,7 +1,6 @@
 //! `hlib`: the research library, a view over every project's research cards that runs
 //! in a zellij session of its own.
 
-mod index;
 mod session;
 mod tui;
 

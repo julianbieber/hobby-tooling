@@ -10,8 +10,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 
-use crate::index::{self, Card, Filter, Index, Related, SHAPES};
 use crate::session;
+use hresearch::card::Shape;
+use hresearch::{Card, Filter, Index, Related};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -68,17 +69,16 @@ impl App {
 
     fn reload(&mut self) {
         let selected = self.selected().map(|c| c.dir.clone());
-        let refreshed = index::refresh();
-        match Index::open(&index::default_path()) {
+        match Index::open(&hresearch::Layout::from_env()) {
             Ok(index) => {
                 self.vocab = index.tags().unwrap_or_default();
                 self.index = Some(index);
-                self.status = refreshed.err().unwrap_or_default();
+                self.status.clear();
             }
             Err(e) => {
                 self.index = None;
                 self.vocab.clear();
-                self.status = e;
+                self.status = e.to_string();
             }
         }
         self.requery();
@@ -90,7 +90,7 @@ impl App {
     fn requery(&mut self) {
         self.cards = match &self.index {
             Some(index) => index.cards(&self.filter).unwrap_or_else(|e| {
-                self.status = e;
+                self.status = e.to_string();
                 Vec::new()
             }),
             None => Vec::new(),
@@ -218,12 +218,13 @@ impl App {
                 self.begin(Mode::TagFilter, String::new());
             }
             KeyCode::Char('s') => {
+                let shapes = Shape::ALL.map(Shape::as_str);
                 self.filter.shape = match self.filter.shape.as_deref() {
-                    None => Some(SHAPES[0].to_string()),
-                    Some(s) => SHAPES
+                    None => shapes.first().map(|x| x.to_string()),
+                    Some(s) => shapes
                         .iter()
                         .position(|x| *x == s)
-                        .and_then(|i| SHAPES.get(i + 1))
+                        .and_then(|i| shapes.get(i + 1))
                         .map(|x| x.to_string()),
                 };
                 self.requery();
@@ -350,12 +351,12 @@ impl App {
                 if tags.is_empty() {
                     return;
                 }
-                match index::set_tags(&card, &tags, mode == Mode::RemoveTags) {
+                match hresearch::set_tags(&card.path, &tags, mode == Mode::RemoveTags) {
                     Ok(now) => {
                         self.reload();
                         self.status = format!("tags: {}", now.join(" "));
                     }
-                    Err(e) => self.status = e,
+                    Err(e) => self.status = e.to_string(),
                 }
             }
             _ => {}
