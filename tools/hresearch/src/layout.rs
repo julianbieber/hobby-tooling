@@ -90,6 +90,38 @@ impl Layout {
             })
     }
 
+    /// The file a link target names: a card `<project>/<topic>/<task>/<stem>` is its
+    /// rendered research file, anything else is that path under the notes tree. `None`
+    /// for a target that is empty, absolute, or climbs out of the notes tree.
+    pub fn link_path(&self, target: &str) -> Option<PathBuf> {
+        let segments = link_segments(target)?;
+        let notes = self.notes();
+        Some(match segments.as_slice() {
+            [p, t, task, stem] if !stem.contains('.') => notes
+                .join(p)
+                .join(t)
+                .join(task)
+                .join("research")
+                .join(format!("{stem}.{EXT}")),
+            _ => segments.iter().fold(notes, |acc, s| acc.join(s)),
+        })
+    }
+
+    /// Whether a link target can be linked to: a card once `hresearch new` has made its
+    /// sources directory, so cards of one run may link to each other before all of them
+    /// are rendered; any other notes file once it exists.
+    pub fn link_exists(&self, target: &str) -> bool {
+        let Some(path) = self.link_path(target) else {
+            return false;
+        };
+        if is_card_target(target) {
+            let (dir, _) = card_paths(&path);
+            dir.is_dir()
+        } else {
+            path.is_file()
+        }
+    }
+
     /// The project a worktree root belongs to.
     pub fn project_of(&self, root: &Path) -> Option<String> {
         [self.worktrees(), self.aspects()].iter().find_map(|base| {
@@ -97,6 +129,21 @@ impl Layout {
             parts(rel).into_iter().next()
         })
     }
+}
+
+pub fn is_card_target(target: &str) -> bool {
+    link_segments(target)
+        .is_some_and(|s| matches!(s.as_slice(), [_, _, _, stem] if !stem.contains('.')))
+}
+
+fn link_segments(target: &str) -> Option<Vec<&str>> {
+    let segments: Vec<&str> = target.split('/').collect();
+    let valid = !target.trim().is_empty()
+        && target.trim() == target
+        && segments
+            .iter()
+            .all(|s| !s.is_empty() && *s != "." && *s != "..");
+    valid.then_some(segments)
 }
 
 fn parts(rel: &Path) -> Vec<String> {

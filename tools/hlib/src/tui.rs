@@ -23,6 +23,7 @@ enum Mode {
     RemoveTags,
     TagFilter,
     Related,
+    LinkedFrom,
 }
 
 struct App {
@@ -33,6 +34,8 @@ struct App {
     vocab: Vec<(String, usize)>,
     related: Vec<Related>,
     related_list: ListState,
+    linked_from: Vec<Card>,
+    linked_list: ListState,
     preview: Vec<String>,
     preview_scroll: u16,
     mode: Mode,
@@ -43,7 +46,7 @@ struct App {
 }
 
 const HELP: &str = "/ search  t tags  s shape  d dates  c clear  a/x add/remove tag  \
-                    tab related  enter open  J/K scroll  R reload  q quit";
+                    tab related/linked  enter open  J/K scroll  R reload  q quit";
 
 impl App {
     fn new() -> Self {
@@ -55,6 +58,8 @@ impl App {
             vocab: Vec::new(),
             related: Vec::new(),
             related_list: ListState::default(),
+            linked_from: Vec::new(),
+            linked_list: ListState::default(),
             preview: Vec::new(),
             preview_scroll: 0,
             mode: Mode::Browse,
@@ -116,6 +121,7 @@ impl App {
         let Some(card) = self.selected().cloned() else {
             self.preview.clear();
             self.related.clear();
+            self.linked_from.clear();
             return;
         };
         self.preview = std::fs::read_to_string(&card.path)
@@ -127,6 +133,16 @@ impl App {
             .and_then(|i| i.related(&card).ok())
             .unwrap_or_default();
         self.related_list.select(if self.related.is_empty() {
+            None
+        } else {
+            Some(0)
+        });
+        self.linked_from = self
+            .index
+            .as_ref()
+            .and_then(|i| i.linked_from(&card).ok())
+            .unwrap_or_default();
+        self.linked_list.select(if self.linked_from.is_empty() {
             None
         } else {
             Some(0)
@@ -167,7 +183,7 @@ impl App {
         }
         match self.mode {
             Mode::Browse => self.browse_key(key.code),
-            Mode::Related => self.related_key(key.code),
+            Mode::Related | Mode::LinkedFrom => self.side_key(key.code),
             Mode::TagFilter => self.tag_filter_key(key.code),
             Mode::Search | Mode::Dates | Mode::AddTags | Mode::RemoveTags => {
                 self.input_key(key.code)
@@ -234,29 +250,56 @@ impl App {
                 self.requery();
             }
             KeyCode::Char('R') => self.reload(),
-            KeyCode::Tab if !self.related.is_empty() => self.mode = Mode::Related,
+            KeyCode::Tab => self.mode = self.next_side(Mode::Browse),
             _ => {}
         }
     }
 
-    fn related_key(&mut self, code: KeyCode) {
-        let len = self.related.len();
-        let at = self.related_list.selected().unwrap_or(0);
+    fn next_side(&self, from: Mode) -> Mode {
+        let order = [
+            (Mode::Related, !self.related.is_empty()),
+            (Mode::LinkedFrom, !self.linked_from.is_empty()),
+        ];
+        let after = order
+            .iter()
+            .position(|(m, _)| *m == from)
+            .map_or(0, |i| i + 1);
+        order
+            .iter()
+            .skip(after)
+            .find(|(_, any)| *any)
+            .map_or(Mode::Browse, |(m, _)| *m)
+    }
+
+    fn side(&mut self) -> (Vec<Card>, &mut ListState) {
+        if self.mode == Mode::LinkedFrom {
+            (self.linked_from.clone(), &mut self.linked_list)
+        } else {
+            (
+                self.related.iter().map(|r| r.card.clone()).collect(),
+                &mut self.related_list,
+            )
+        }
+    }
+
+    fn side_key(&mut self, code: KeyCode) {
+        let (cards, state) = self.side();
+        let at = state.selected().unwrap_or(0);
         match code {
-            KeyCode::Tab | KeyCode::Esc => self.mode = Mode::Browse,
+            KeyCode::Tab => self.mode = self.next_side(self.mode),
+            KeyCode::Esc => self.mode = Mode::Browse,
             KeyCode::Char('q') => self.quit = true,
-            KeyCode::Char('j') | KeyCode::Down if at + 1 < len => {
-                self.related_list.select(Some(at + 1))
+            KeyCode::Char('j') | KeyCode::Down if at + 1 < cards.len() => {
+                state.select(Some(at + 1))
             }
-            KeyCode::Char('k') | KeyCode::Up if at > 0 => self.related_list.select(Some(at - 1)),
+            KeyCode::Char('k') | KeyCode::Up if at > 0 => state.select(Some(at - 1)),
             KeyCode::Enter => {
-                if let Some(r) = self.related.get(at) {
-                    let card = r.card.clone();
-                    self.open(&card);
+                if let Some(card) = cards.get(at) {
+                    self.open(card);
                 }
             }
             KeyCode::Char('l') | KeyCode::Right => {
-                let Some(dir) = self.related.get(at).map(|r| r.card.dir.clone()) else {
+                let Some(dir) = cards.get(at).map(|c| c.dir.clone()) else {
                     return;
                 };
                 if !self.cards.iter().any(|c| c.dir == dir) {
@@ -396,10 +439,15 @@ impl App {
             Layout::horizontal([Constraint::Percentage(45), Constraint::Percentage(55)])
                 .areas(body);
         self.draw_list(frame, left);
-        let [preview, related] =
-            Layout::vertical([Constraint::Min(5), Constraint::Length(10)]).areas(right);
+        let [preview, related, linked] = Layout::vertical([
+            Constraint::Min(5),
+            Constraint::Length(10),
+            Constraint::Length(6),
+        ])
+        .areas(right);
         self.draw_preview(frame, preview);
         self.draw_related(frame, related);
+        self.draw_linked_from(frame, linked);
         self.draw_footer(frame, footer);
         if self.mode == Mode::TagFilter {
             self.draw_tag_filter(frame, left);
@@ -450,7 +498,7 @@ impl App {
                 ListItem::new(Line::from(spans))
             })
             .collect();
-        let focused = self.mode != Mode::Related;
+        let focused = !matches!(self.mode, Mode::Related | Mode::LinkedFrom);
         let list = List::new(items)
             .block(pane_block("cards", focused))
             .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
@@ -496,6 +544,31 @@ impl App {
         frame.render_stateful_widget(list, area, &mut self.related_list);
     }
 
+    fn draw_linked_from(&mut self, frame: &mut Frame, area: Rect) {
+        let items: Vec<ListItem> = self
+            .linked_from
+            .iter()
+            .map(|c| {
+                ListItem::new(Line::from(vec![
+                    Span::styled(format!("{}  ", c.location()), Style::new().fg(Color::Green)),
+                    Span::raw(c.question.clone()),
+                ]))
+            })
+            .collect();
+        let focused = self.mode == Mode::LinkedFrom;
+        let list = List::new(items)
+            .block(pane_block(
+                &format!("linked from ({})", self.linked_from.len()),
+                focused,
+            ))
+            .highlight_style(if focused {
+                Style::new().add_modifier(Modifier::REVERSED)
+            } else {
+                Style::new()
+            });
+        frame.render_stateful_widget(list, area, &mut self.linked_list);
+    }
+
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
         let prompt = match self.mode {
             Mode::Search => Some("search: "),
@@ -531,7 +604,9 @@ impl App {
             }
             None => {
                 let help = match self.mode {
-                    Mode::Related => "j/k move  enter open in hx  l go to card  tab back",
+                    Mode::Related | Mode::LinkedFrom => {
+                        "j/k move  enter open in hx  l go to card  tab next list"
+                    }
                     Mode::TagFilter => "j/k move  space toggle  enter done",
                     _ => HELP,
                 };

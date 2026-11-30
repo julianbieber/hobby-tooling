@@ -1,7 +1,8 @@
 //! `hobby-research-lsp`: a language server with two capabilities —
-//! goto-definition on a link or a `[k]` ref in a `.hresearch` file, which
-//! opens the link, or source `[k]`'s, in the browser; and workspace symbols
-//! over every project's research cards, in any buffer it is attached to.
+//! goto-definition in a `.hresearch` file, which follows a link to another card
+//! or notes file in the editor and opens a URL or source `[k]` in the browser;
+//! and workspace symbols over every project's research cards, in any buffer it
+//! is attached to.
 
 mod link;
 mod symbols;
@@ -120,6 +121,18 @@ impl LanguageServer for Backend {
         params: GotoDefinitionParams,
     ) -> Result<Option<GotoDefinitionResponse>> {
         let p = params.text_document_position_params;
+        let note = self
+            .text_of(&p.text_document.uri)
+            .and_then(|text| link::note_target_at(&text, p.position.line, p.position.character))
+            .and_then(|target| hresearch::Layout::from_env().link_path(&target))
+            .filter(|path| path.exists())
+            .and_then(|path| Url::from_file_path(path).ok());
+        if let Some(uri) = note {
+            return Ok(Some(GotoDefinitionResponse::Scalar(Location {
+                uri,
+                range: Range::default(),
+            })));
+        }
         let url = self
             .text_of(&p.text_document.uri)
             .and_then(|text| link::target_at(&text, p.position.line, p.position.character))

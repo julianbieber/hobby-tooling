@@ -19,6 +19,7 @@ usage: hresearch <command>
   render <dir> [-]
   check <card.hresearch> [--live] [--require <slot>]...
   search [<term>...] [--crate <name>[@<ver>]] [--shape <s>] [--project <p>] [--tag <t>]...
+         [--links-to <card>]
   tag <card> <tag>... [--remove]
   tags
   refresh
@@ -121,7 +122,7 @@ fn run(layout: &Layout) -> Run {
             let dir = args.first().ok_or_else(|| Fail::new(2, USAGE))?;
             cmd_render(layout, dir, args.get(1).is_some_and(|a| a == "-"))
         }
-        "check" => cmd_check(&mut parser),
+        "check" => cmd_check(layout, &mut parser),
         "search" => cmd_search(layout, &mut parser),
         "tag" => cmd_tag(&mut parser),
         "tags" => cmd_tags(layout),
@@ -409,6 +410,7 @@ fn cmd_render(layout: &Layout, dir_arg: &str, from_stdin: bool) -> Run {
         date: &date,
         sources: &sources,
         source_text: &text_of,
+        link_exists: &|t: &str| layout.link_exists(t),
     };
     let model = card::validate(&card, &ctx).map_err(|problems| {
         Fail::new(
@@ -430,7 +432,7 @@ fn cmd_render(layout: &Layout, dir_arg: &str, from_stdin: bool) -> Run {
     Ok(0)
 }
 
-fn cmd_check(parser: &mut lexopt::Parser) -> Run {
+fn cmd_check(layout: &Layout, parser: &mut lexopt::Parser) -> Run {
     let (mut file, mut live, mut require) = (None, false, Vec::new());
     while let Some(arg) = parser.next()? {
         match arg {
@@ -466,6 +468,7 @@ fn cmd_check(parser: &mut lexopt::Parser) -> Run {
         date: &date,
         sources: &sources,
         source_text: text_of,
+        link_exists: &|t: &str| layout.link_exists(t),
     };
     let shape = card::shape_of(&card).map_or("card", Shape::as_str);
     println!("shape: {shape}");
@@ -589,6 +592,9 @@ fn cmd_search(layout: &Layout, parser: &mut lexopt::Parser) -> Run {
             }
             lexopt::Arg::Long("project") => filter.project = Some(parser.value()?.string()?),
             lexopt::Arg::Long("tag") => filter.tags.push(parser.value()?.string()?),
+            lexopt::Arg::Long("links-to") => {
+                filter.links_to = Some(link_target(layout, &parser.value()?.string()?));
+            }
             lexopt::Arg::Value(v) => terms.push(v.string()?),
             other => return Err(other.unexpected().into()),
         }
@@ -615,6 +621,30 @@ fn cmd_search(layout: &Layout, parser: &mut lexopt::Parser) -> Run {
         );
     }
     Ok(0)
+}
+
+fn link_target(layout: &Layout, arg: &str) -> String {
+    let path = Path::new(arg);
+    if !path.exists() {
+        return arg.to_string();
+    }
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let (dir, _) = card_paths(&path);
+    let notes = std::fs::canonicalize(layout.notes()).unwrap_or_else(|_| layout.notes());
+    let parts: Vec<String> = dir
+        .strip_prefix(&notes)
+        .map(|r| {
+            r.components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    match parts.as_slice() {
+        [p, t, task, research, sources, stem] if research == "research" && sources == "sources" => {
+            format!("{p}/{t}/{task}/{stem}")
+        }
+        _ => arg.to_string(),
+    }
 }
 
 fn cmd_tag(parser: &mut lexopt::Parser) -> Run {

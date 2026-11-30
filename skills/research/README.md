@@ -13,8 +13,11 @@
 Research answers any question in any project with a concise result. Reading
 LLM-generated prose as a research result isn't wanted, so a question gets
 answered as a **card**: the slots the question needs, each filled with something
-checkable — never a paragraph. Research writes no
-code; it may read the project and refer to parts of it by `path:line`.
+checkable, in full sentences that read without the sources. No section has a size
+limit: a limit made the model cut snippets mid-function, cram two claims into one
+verdict and write matrix cells nobody could read without the sources. One run may
+write several cards, and cards link to each other. Research writes no code; it may
+read the project and refer to parts of it by `path:line`.
 
 ## Picking the shape
 
@@ -59,20 +62,43 @@ on a link, or on a `[k]` ref, opens it in the browser (`lsps/hobby-research-lsp`
 ```
 <question>  <date>
 
-verdict  <the answer> [k]
+verdict  <the answer>
+         <its second line> [k]
 how      1. <step> [k]
-         2. <step> [unsourced]
+         2. <step>
+            <more of the step> [unsourced]
 snippet  <code copied verbatim from a fetched source>
          ↳ <link>#L<a>-L<b> [k]
 breaks   "<a caveat, the source's own words>"
          — <url> [k]
+see      <project>/<topic>/<task>/<stem>
+         <path under notes/>
 source   [k] <url>
 ```
 
-Only the slots the card fills are there, always in this order, and every item is
-one line — long ones run on, for the editor to wrap. Every claim traces to a link
+Only the slots the card fills are there, always in this order. An item may span
+lines: its continuations are indented under its text and its `[k]` ends its last
+line; a long line runs on, for the editor to wrap. Every claim traces to a link
 (`[k]`) or is shown `[unsourced]`. A composed snippet ends `↳ composed`, and one in
 another language than Rust names it first: `↳ toml · composed [k]`.
+
+## Links
+
+A **target** names what a link points at: a card as
+`<project>/<topic>/<task>/<stem>` (four segments, no `.` in the last), anything else
+as its path under `notes/`. A card exists for linking once `new` has made its
+sources dir, so the cards of one run can link to each other before all of them are
+rendered; any other file has to exist.
+
+Every shape takes `"see": ["<target>", …]`, rendered as a `see` section before the
+sources, and an inline `[[<target>]]` in a card's verdict and how items, a matrix's
+cells and verdict text, and a figure's caption — never in copied or drawn text.
+`render` refuses a target that does not exist, and `check` fails once one is gone.
+
+`gd` on a `see` line or a `[[…]]` opens the target in Helix (a card at its
+`.hresearch`); on a URL or `[k]` it still opens the browser. The index records every
+target, so `hresearch search --links-to <card>` and `hlib`'s **linked from** list show
+the cards linking to one.
 
 ## File layout
 
@@ -112,10 +138,10 @@ prefixes and are ANDed: `tile` finds `tilemap`.
 
 **The schema has one definition**, the `hresearch` lib's `index` module, and
 every reader — the CLI, `hlib` and `hobby-research-lsp` — goes through it rather
-than through the file. `PRAGMA user_version` (`SCHEMA_VERSION`, 3) names the
+than through the file. `PRAGMA user_version` (`SCHEMA_VERSION`, 4) names the
 layout: `cards`, `crates(dir, crate, version)`, `tags(dir, tag)`,
-`urls(dir, url)`, `idents(dir, ident)` and the FTS5 table `docs(dir, question,
-body, idents, urls, tags)`. A change to any of them bumps the version; an index
+`urls(dir, url)`, `idents(dir, ident)`, `links(dir, target)` and the FTS5 table
+`docs(dir, question, body, idents, urls, tags)`. A change to any of them bumps the version; an index
 of any other version is rebuilt on open.
 
 **Tags** are free-form, `[a-z0-9-]+`, kept sorted and deduplicated in
@@ -192,8 +218,9 @@ is always safe.
 ```
 
 Every slot is optional and a card needs at least one; leave a slot out rather
-than writing it empty. `verdict` holds up to 4 items and `how` up to 10, each a
-single line of any length. `src` is optional on `verdict`/`how` items (a missing
+than writing it empty. `verdict` and `how` hold any number of items, each a string
+of any length, `\n` starting a continuation line. `see` is optional on every shape.
+`src` is optional on `verdict`/`how` items (a missing
 one renders `[unsourced]`), and **required** on every `breaks` item and on a
 copied snippet.
 
@@ -218,25 +245,34 @@ the fact rather than only trusted at write time.
 ## The option-matrix screen
 
 A question of the form "which techniques exist to …" is answered as a
-**matrix** instead: `research/<stem>.hresearch`, one row per criterion instead of
-slots of prose:
+**matrix** instead: `research/<stem>.hresearch`, the verdict first, then one block
+per option with a line per criterion:
 
 ```
 question: which techniques exist to simulate water flow
 
-               | heightfield pipes | shallow water eq | SPH particles |
-looks like     | rivers, pools     | waves, splash    | droplets      |
-cost per frame | O(cells)          | O(cells), stiff  | O(n log n)    |
-precedent      | [1]               | [2]              | none found    |
-verdict        | start here        |                  |               |
+verdict         heightfield pipes — Start here: it is the cheapest that still
+                gives rivers and pools.
+
+── heightfield pipes ──
+looks like      Rivers and pools, with no splashing. [1]
+cost per frame  One pass over every cell.
+precedent       [1]
+
+── SPH particles ──
+looks like      Droplets and splashes.
+cost per frame  O(n log n) in the particle count, for the neighbour search.
+precedent       none found
 
 [1] <url>
-[2] <url>
 ```
 
-**Criteria are chosen per question** — 1–6 of them, named in the matrix JSON's
+A block per option rather than a table, because cells are full sentences: a table
+of them is hundreds of columns wide.
+
+**Criteria are chosen per question** — at least one, named in the matrix JSON's
 `criteria` list — because what techniques differ on depends on the question,
-not on the project. "One row per criterion" stays checkable against that list.
+not on the project. "One line per criterion" stays checkable against that list.
 Two rows are fixed and are never criteria:
 
 - **precedent** — a link to an example/crate/repo implementing the technique,
@@ -270,24 +306,25 @@ no longer validates.
 
 Rules `render` enforces:
 
-- 2–6 options, unique `name`s, each ≤ 60 chars.
-- `criteria` is a list of 1–6 unique names, each a single line of ≤ 8 words
-  and ≤ 60 chars, none of them `precedent` or `verdict`.
+- At least 2 options, unique `name`s.
+- `criteria` is a list of at least one unique name, none of them `precedent`
+  or `verdict`.
 - Every option's `cells` has exactly the listed criteria plus `precedent`, no
   extras.
-- A non-precedent cell's `text` is a single line, ≤ 60 chars and ≤ 8 words
-  (a cited `[k]` suffix doesn't count as a word); `src` is optional and must
-  be in `sources.json`.
+- A non-precedent cell's `text` is any non-empty string; `src` is optional and
+  must be in `sources.json`.
 - A `precedent` cell is exactly `{"src": k}` (k in `sources.json`) or
   `{"none": true}` — never a `text` cell.
-- `verdict.option` must name exactly one option; `verdict.text` is a
-  single line of ≤ 8 words.
+- `verdict.option` must name exactly one option; `verdict.text` is any
+  non-empty string.
+
+Names, criteria, cell texts and the verdict text may all span lines with `\n`.
 
 ## The mechanism-figure screen
 
 A question of the form "how does X work" is answered as a **figure** instead:
-`research/<stem>.hresearch`, an ASCII drawing of the mechanism with one sourced
-caption line underneath — no slots, no prose:
+`research/<stem>.hresearch`, an ASCII drawing of the mechanism with a sourced
+caption underneath — no slots:
 
 ```
 question: how does a flow field pathfinder move many agents
@@ -314,18 +351,16 @@ question: how does a flow field pathfinder move many agents
 `figure` may be the multi-line string shown above, or an equivalent JSON list
 of line strings — both render identically. `caption` is always exactly
 `{text, src}`; unlike a card's slots, its `src` is never optional, because the
-line under the figure is where the figure's source has to live.
+text under the figure is where the figure's source has to live.
 
 Rules `render` enforces:
 
-- 3–30 lines, none over 78 columns, no tabs.
+- At least 3 lines, no tabs, any width.
 - At least one drawing character somewhere in the figure — box-drawing,
   arrows, block elements, geometric shapes, or one of `|+/\<>^=#` — or it's
   prose with line breaks, not a figure.
-- Every run of words inside a line, split on 2+ spaces or on a drawing
-  character, is at most 5 words — a label, never a sentence.
-- `caption.text` is a single line, ≤ 120 chars and ≤ 16 words; `caption.src`
-  is required and must be in `sources.json`.
+- `caption.text` is any non-empty string, `\n` starting a new line;
+  `caption.src` is required and must be in `sources.json`.
 
 ## Commands
 
@@ -336,6 +371,7 @@ hresearch fetch <dir> <url>         fetch and store a source, print its id (`(ca
 hresearch render <dir> [-] <<JSON   validate the card JSON (stdin, or card.json) and write the file
 hresearch check <card.hresearch> [--live] [--require <slot>]...
 hresearch search [<term>...] [--crate <name>[@<ver>]] [--shape card|matrix|figure] [--project <p>] [--tag <t>]...
+                 [--links-to <card>]
                                      search every project's cards, from any directory
 hresearch tag <card> <tag>... [--remove]
                                      add (or remove) tags, print the card's tags after
@@ -359,6 +395,8 @@ fails it, for any shape.
 `search` prints `<date> <shape> <crate@ver> <tag> <question>  <path>` per hit,
 best match first (newest first with no terms), `<path>` being the absolute
 `.hresearch` path after two spaces. Each `--tag` keeps only cards carrying it.
+`--links-to` keeps only cards linking to the card given — a `.hresearch` path, its
+sources dir, or a target.
 It exits 1 with nothing on stdout when nothing matches.
 
 `tag` takes the card as `retract` does, a `.hresearch` path or its sources dir;

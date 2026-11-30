@@ -1,14 +1,64 @@
 ---
-description: Answer a question about a library, engine or dependency API as an answer-card file in the current task's research/ dir — slots, copied snippets and verbatim quotes with links, no prose — or which techniques/approaches exist to do something, as an option-matrix, or how a technique or mechanism works, as an ASCII mechanism-figure. Use whenever I ask how to do something with an API or crate, which techniques/approaches exist for a problem, or how a technique or mechanism works, with or without /research.
-argument-hint: '<question in one sentence> [--seed <card>]'
+description: Answer a question about a library, engine or dependency API as an answer-card file in the current task's research/ dir — slots of full sentences, copied snippets and verbatim quotes with links — or which techniques/approaches exist to do something, as an option-matrix, or how a technique or mechanism works, as an ASCII mechanism-figure; one run may write several linked cards. Use whenever I ask how to do something with an API or crate, which techniques/approaches exist for a problem, or how a technique or mechanism works, with or without /research.
+argument-hint: '<question, or several> [--seed <card>]'
 allowed-tools: Bash(hresearch:*), WebSearch, Read, Grep
 ---
 
 Answer $ARGUMENTS (or, when invoked by description rather than `/research`, my
-last message) as a fixed-shape markdown file, never prose — a concise,
-checkable result. Research writes no code: the only files it writes are in
-this task's `research/` dir. Reading the project is fine, and an item may
-refer to a part of it by `path:line`.
+last message) as one or more fixed-shape research files — every claim in a
+slot, tied to a fetched source, and written so it reads on its own. Research
+writes no code: the only files it writes are in this task's `research/` dir.
+Reading the project is fine, and an item may refer to a part of it by
+`path:line`.
+
+## Write it in full
+
+No section has a size limit, and none is wanted: never shorten, merge or drop
+content to keep a card small. Every item, cell and caption is written in full
+sentences that a reader understands without opening the sources — not
+telegraphic fragments, not `a → b → c` chains standing in for a step. An item
+may run over several lines (`\n` in its text): a step with sub-steps, a
+verdict that needs a paragraph. A snippet is the whole contiguous block the
+answer needs — the whole function, the whole example — never a fragment cut to
+fit.
+
+## One run, several cards
+
+A run writes one card per question it answers, and may answer several:
+
+- **I list several questions** in one invocation — each gets its own card,
+  its question passed to `new` verbatim.
+- **One question has parts** that want different shapes or stand as questions
+  of their own — how a mechanism works *and* examples to try on it, which
+  approaches exist *and* how to use the chosen one. Split it: one card per
+  part, each part's question written as one sentence and passed to `new`. A
+  question that is one thing stays one card; do not split to make cards
+  smaller.
+
+Run `new` for every card before rendering any of them, so each card's dir
+exists and the cards can link to each other. Link every card of a run to the
+others it belongs with (`see`, below).
+
+## Links
+
+A card links to another card, or to any file in the notes repo, by a target:
+
+- a card: `<project>/<topic>/<task>/<stem>` — the stem is the sources dir's
+  name, `<date>-<slug>`;
+- any other notes file: its path under `notes/`, e.g.
+  `securi-noire/spectre/wake_up/design/03-rollback.md`.
+
+Two places hold one, in every shape:
+
+- `"see": ["<target>", …]` — the card's own list of related cards and files;
+- `[[<target>]]` inline, in a verdict or how item, a matrix cell or the
+  matrix verdict, or a figure caption — where a claim leans on the other card.
+  Never inside a snippet, a quote or the figure itself; those are copied or
+  drawn, not written.
+
+`render` refuses a target that does not exist. Link the design or notes file
+a question came from with `see` rather than writing its path into a verdict.
+`hresearch search --links-to <card>` lists the cards linking to one.
 
 ## 0. Pick the shape
 
@@ -30,7 +80,7 @@ does this function take" is an API question, not a survey — `--shape card`);
 judge the override against the same three definitions above, since that is
 what `render` will hold the answer to.
 
-1. `hresearch new "<question verbatim>"` first, once per question — never
+1. `hresearch new "<question verbatim>"` first, once per card — never
    render a later question into an earlier question's dir, and never pass a
    dir this command did not just print in this task. Its stdout is the
    sources dir — every other `hresearch` call in this run takes that path.
@@ -73,9 +123,9 @@ coin a new one only when none does. A tag is `[a-z0-9-]+`.
 
 4. Fill the slots the question needs, and leave the others out — a card holds
    at least one, and a slot left out is simply not shown:
-   - **verdict** — up to 4 items, the answer itself.
-   - **how** — up to 10 numbered steps.
-   - **snippet** — one contiguous block of code or config. Copied verbatim
+   - **verdict** — the answer itself, as many items as it takes.
+   - **how** — the numbered steps, as many as it takes.
+   - **snippet** — one contiguous block of code or config, whole. Copied verbatim
      from a fetched example or source, never edited, not even a rename; or,
      when the source states it in prose rather than as code — a `Cargo.toml`
      entry, a feature list, a target table — written by you and marked
@@ -84,34 +134,37 @@ coin a new one only when none does. A tag is `[a-z0-9-]+`.
    - **breaks** — the source's own sentences about a pitfall or caveat, not
      your paraphrase of it.
    - **source** — generated by the tool; you never write it.
-   Every item is one line. A claim with no fetched source backing it carries
+   A claim with no fetched source backing it carries
    no `src` and renders `[unsourced]` — never state it as if it were sourced.
 5. Render:
    ```
    hresearch render <dir> - <<'JSON'
-   { "verdict": [...], "how": [...], "snippet": {...}, "breaks": [...] }
+   { "verdict": [...], "how": [...], "snippet": {...}, "breaks": [...],
+     "see": [...] }
    JSON
    ```
    A `render:` error names the slot and the problem — fix the JSON (drop or
    re-copy the offending text, mark it unsourced or composed, or leave the
    slot out) and render again. Never write `card.json` or the `.hresearch` by
    hand.
-6. Reply in the pane with exactly one line: the card's path. Nothing else —
-   the card is the answer, not a summary of it.
+6. Reply in the pane with one line per card written: its path. Nothing else —
+   the cards are the answer, not a summary of them.
 
 ## Option-matrix
 
-4. Pick 2–6 techniques as columns — never more than 6; if more are genuinely
-   candidates, keep the strongest ones and drop the rest.
-5. Pick 1–6 **criteria** for this question — the ones the techniques
-   actually differ on and the choice turns on, each at most 8 words. They are
-   rows, chosen per question; nothing about a project fixes them. Every cell
-   must be filled for every column, in at most 8 words, never a sentence. One
-   more row is always there and is not in `criteria`:
+4. Pick every technique that is genuinely a candidate, at least 2, as an
+   option.
+5. Pick the **criteria** for this question — the ones the techniques
+   actually differ on and the choice turns on, at least one. They are chosen
+   per question; nothing about a project fixes them. Every cell must be filled
+   for every option, in full sentences that say what the option does on that
+   criterion and why — `Up to 2.6x, because only 39% of the grid is wet`, not
+   `≤2.6x, 39% wet`. One more row is always there and is not in `criteria`:
    - **precedent** — for each technique, `hresearch fetch` an example, crate
      or repo that implements it and cite it as `{"src": k}`;
      `{"none": true}` when no precedent was found. Never a `text` cell here.
-6. `verdict` names exactly one column — pick one, never "it depends".
+6. `verdict` names exactly one option — pick one, never "it depends" — and
+   its text says why, in full sentences.
 7. Render:
    ```
    hresearch render <dir> - <<'JSON'
@@ -121,15 +174,16 @@ coin a new one only when none does. A tag is `[a-z0-9-]+`.
          "<criterion>": {"text": "...", "src": 1},
          "<criterion>": {"text": "..."},
          "precedent": {"src": 2} } }, ... ],
-     "verdict": {"option": "...", "text": "..."} }
+     "verdict": {"option": "...", "text": "..."},
+     "see": [...] }
    JSON
    ```
-   A `render:` error names the cell and the problem (too many words, an
-   unknown criterion, a criterion named `precedent` or `verdict`, a verdict
-   naming no column, a precedent cell with no `src` or `none`) — fix the
-   JSON and render again. Never write `card.json` or the `.hresearch` by
+   A `render:` error names the cell and the problem (an unknown or missing
+   criterion, a criterion named `precedent` or `verdict`, a verdict naming no
+   option, a precedent cell with no `src` or `none`, a link to nothing) — fix
+   the JSON and render again. Never write `card.json` or the `.hresearch` by
    hand.
-8. Reply in the pane with exactly one line: the matrix's path.
+8. Reply in the pane with one line per card written: its path.
 
 ## Mechanism-figure
 
@@ -137,27 +191,28 @@ coin a new one only when none does. A tag is `[a-z0-9-]+`.
    article, docs page or reference implementation.
 5. Draw the mechanism as an ASCII figure: its stages left to right or top to
    bottom, joined by arrows (`───►`, `→`, `↓`), each stage a small box or grid
-   showing the data it holds. Labels are at most 5 words each, never a
-   sentence — draw the mechanism, don't caption each piece of it. Enough
-   detail that someone could implement from the figure alone, at most 78
-   columns and 30 lines.
-6. Write one caption line (≤ 16 words) with a `src` — the single sentence the
-   figure itself can't show.
+   showing the data it holds, labelled as fully as it needs. Enough detail
+   that someone could implement from the figure alone, at whatever size that
+   takes. Anything that is not the mechanism — examples, exercises, variants
+   — is a card of its own in the same run, linked with `see`.
+6. Write the caption with a `src` — the sentences that say what the figure
+   itself can't show.
 7. Render:
    ```
    hresearch render <dir> - <<'JSON'
    { "shape": "figure",
      "figure": "line one\nline two\n...",
-     "caption": {"text": "...", "src": 1} }
+     "caption": {"text": "...", "src": 1},
+     "see": [...] }
    JSON
    ```
    `figure` may also be a JSON list of line strings. A `render:` error names
-   the line or the caption and the problem (a line too wide, a word run that
-   reads as prose, no drawing character anywhere, a caption with no `src` or
-   more than one line) — fix it and render again. Never hand-write the figure
+   the line or the caption and the problem (fewer than 3 lines, a tab, no
+   drawing character anywhere, a caption with no `src`, a link to nothing) —
+   fix it and render again. Never hand-write the figure
    around a rejection; redraw it. Never write `card.json` or the `.hresearch` by
    hand.
-8. Reply in the pane with exactly one line: the figure's path. The figure is
+8. Reply in the pane with one line per card written: its path. The figure is
    a notes file, and a throwaway interactive visual (a plot, a live viewer) is
    allowed alongside it but is never the default medium; the figure is the
    answer.

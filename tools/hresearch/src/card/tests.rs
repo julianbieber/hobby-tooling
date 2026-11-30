@@ -27,6 +27,8 @@ fn text(id: i64) -> Result<String, String> {
     }
 }
 
+const KNOWN: [&str; 2] = ["p/t/task/2026-11-29-other", "p/t/task/design/rollback.md"];
+
 fn run(card: Value) -> Result<String, Vec<String>> {
     let sources = sources();
     let ctx = Context {
@@ -34,6 +36,7 @@ fn run(card: Value) -> Result<String, Vec<String>> {
         date: "2026-11-29",
         sources: &sources,
         source_text: &text,
+        link_exists: &|t: &str| KNOWN.contains(&t),
     };
     validate(&card, &ctx).map(|m| render(&m, &ctx))
 }
@@ -107,14 +110,83 @@ fn an_unsourced_claim_is_marked() {
 }
 
 #[test]
-fn item_counts_are_capped() {
-    let item = json!({"text": "x"});
-    let five: Vec<Value> = (0..5).map(|_| item.clone()).collect();
-    let eleven: Vec<Value> = (0..11).map(|_| item.clone()).collect();
-    assert!(run(json!({"verdict": five})).is_err());
-    assert!(run(json!({"how": eleven})).is_err());
-    let long = "word ".repeat(80);
-    assert!(run(json!({"verdict": [{"text": long.trim()}]})).is_ok());
+fn no_section_is_capped() {
+    let item = json!({"text": "word ".repeat(200).trim()});
+    let many: Vec<Value> = (0..40).map(|_| item.clone()).collect();
+    assert!(run(json!({"verdict": many.clone(), "how": many})).is_ok());
+    let code = (0..60)
+        .map(|i| format!("let x{i} = {i};"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(run(json!({"snippet": {"code": code, "composed": true}})).is_ok());
+}
+
+#[test]
+fn a_multi_line_item_continues_under_its_text() {
+    let out = run(json!({
+        "verdict": [{"text": "first line\nsecond line", "src": 1}],
+        "how": [{"text": "step\nmore of the step"}]
+    }))
+    .unwrap();
+    assert!(
+        out.contains("verdict  first line\n         second line [1]\nhow      1. step\n            more of the step [unsourced]\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn see_renders_before_the_sources() {
+    let out = run(json!({
+        "verdict": [{"text": "x", "src": 1}],
+        "see": ["p/t/task/2026-11-29-other", "p/t/task/design/rollback.md"]
+    }))
+    .unwrap();
+    assert!(
+        out.ends_with("see      p/t/task/2026-11-29-other\n         p/t/task/design/rollback.md\nsource   [1] https://docs.rs/bevy/0.19.1/bevy/struct.App.html\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_link_to_nothing_is_refused() {
+    let err = run(json!({"verdict": [{"text": "x"}], "see": ["p/t/task/gone"]})).unwrap_err();
+    assert!(
+        err.contains(&"see[0]: p/t/task/gone not found".to_string()),
+        "{err:?}"
+    );
+    let err = run(json!({"how": [{"text": "a"}, {"text": "see [[p/t/task/gone]]"}]})).unwrap_err();
+    assert!(
+        err.contains(&"how[1]: [[p/t/task/gone]] not found".to_string()),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn copied_text_is_not_read_for_links() {
+    let code = "let a = [[1]];";
+    assert!(run(json!({"snippet": {"code": code, "composed": true}})).is_ok());
+}
+
+#[test]
+fn links_lists_see_then_inline_targets_once() {
+    let card = json!({
+        "verdict": [{"text": "like [[p/t/task/design/rollback.md]] and [[p/t/task/2026-11-29-other]]"}],
+        "see": ["p/t/task/2026-11-29-other"]
+    });
+    let sources = sources();
+    let ctx = Context {
+        question: "q",
+        date: "d",
+        sources: &sources,
+        source_text: &text,
+        link_exists: &|t: &str| KNOWN.contains(&t),
+    };
+    let expected = vec![
+        "p/t/task/2026-11-29-other".to_string(),
+        "p/t/task/design/rollback.md".to_string(),
+    ];
+    assert_eq!(links(&validate(&card, &ctx).unwrap()), expected);
+    assert_eq!(json_links(&card), expected);
 }
 
 fn matrix(cell: &str) -> Value {
@@ -123,34 +195,62 @@ fn matrix(cell: &str) -> Value {
 }
 
 #[test]
-fn a_matrix_cell_allows_eight_words() {
-    assert!(run(matrix("one two three four five six seven eight")).is_ok());
-    let err = run(matrix("one two three four five six seven eight nine")).unwrap_err();
-    assert!(err.iter().any(|p| p.contains("exceeds 8 words")), "{err:?}");
+fn a_matrix_cell_takes_any_amount_of_text() {
+    assert!(run(matrix(&"word ".repeat(100))).is_ok());
+    assert!(run(matrix("a sentence.\nAnd another line.")).is_ok());
 }
 
 #[test]
-fn a_matrix_renders_its_table() {
-    let out = run(matrix("cheap")).unwrap();
+fn a_matrix_renders_the_verdict_then_one_block_per_option() {
+    let out = run(matrix("cheap\nbut slow")).unwrap();
     assert_eq!(
         out,
-        "question: how do I start an app\n\n          | a          | b          |\ncost      | cheap      | cheap      |\nprecedent | none found | none found |\nverdict   | start here |            |\n\n"
+        "question: how do I start an app\n\nverdict    a — start here\n\n── a ──\ncost       cheap\n           but slow\nprecedent  none found\n\n── b ──\ncost       cheap\n           but slow\nprecedent  none found\n\n"
     );
 }
 
 #[test]
-fn a_figure_of_prose_is_refused() {
-    let card = json!({"shape": "figure", "figure": ["a ─► b", "this line is a sentence of many words", "c"], "caption": {"text": "x", "src": 1}});
+fn a_multi_line_criterion_sits_beside_its_text() {
+    let opt = |name: &str| json!({"name": name, "cells": {"cost\nper frame": {"text": "low", "src": 1}, "precedent": {"src": 2}}});
+    let card = json!({"shape": "matrix", "criteria": ["cost\nper frame"], "options": [opt("a"), opt("b")], "verdict": {"option": "b", "text": "fine"}});
+    let out = run(card).unwrap();
+    assert!(
+        out.contains("── a ──\ncost       low [1]\nper frame\nprecedent  [2]\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_figure_of_words_only_is_refused() {
+    let card = json!({"shape": "figure", "figure": ["just words", "more words", "and more"], "caption": {"text": "x", "src": 1}});
     let err = run(card).unwrap_err();
-    assert!(err.iter().any(|p| p.contains("is prose")), "{err:?}");
+    assert!(
+        err.iter().any(|p| p.contains("no drawing character")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn a_figure_may_be_wide_and_long_with_labels_of_any_length() {
+    let mut lines: Vec<String> = (0..50)
+        .map(|i| {
+            format!(
+                "stage {i} holds the whole of this long label ─► {}",
+                "x".repeat(100)
+            )
+        })
+        .collect();
+    lines.push("end".into());
+    let card = json!({"shape": "figure", "figure": lines, "caption": {"text": "word ".repeat(40).trim(), "src": 1}});
+    assert!(run(card).is_ok());
 }
 
 #[test]
 fn a_figure_renders_indented_with_its_caption() {
-    let card = json!({"shape": "figure", "figure": "a ─► b\n│\nc", "caption": {"text": "one arrow", "src": 1}});
+    let card = json!({"shape": "figure", "figure": "a ─► b\n│\nc", "caption": {"text": "one arrow\nand a second line", "src": 1}, "see": ["p/t/task/2026-11-29-other"]});
     assert_eq!(
         run(card).unwrap(),
-        "question: how do I start an app\n\n    a ─► b\n    │\n    c\n    one arrow [1]\n\n[1] https://docs.rs/bevy/0.19.1/bevy/struct.App.html\n"
+        "question: how do I start an app\n\n    a ─► b\n    │\n    c\n    one arrow\n    and a second line [1]\n\nsee      p/t/task/2026-11-29-other\n\n[1] https://docs.rs/bevy/0.19.1/bevy/struct.App.html\n"
     );
 }
 
