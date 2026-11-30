@@ -145,7 +145,8 @@ bootstrap-config: _root-notice
 
 # The `chobby` wrapper — bare claude on the hobby account — `haspect`, the
 # Claude pane of an aspect's tab, and `happ`, which starts and stops the app a
-# task session runs
+# task session runs, and `hrun`, which types a command into the editor-mode
+# `run` pane
 install-chobby: _root-notice
     #!/usr/bin/env bash
     set -euo pipefail
@@ -157,6 +158,8 @@ install-chobby: _root-notice
     echo "  linked haspect -> {{BIN_DIR}}/haspect"
     ln -sf "{{REPO_ROOT}}/bin/happ" "{{BIN_DIR}}/happ"
     echo "  linked happ -> {{BIN_DIR}}/happ"
+    ln -sf "{{REPO_ROOT}}/bin/hrun" "{{BIN_DIR}}/hrun"
+    echo "  linked hrun -> {{BIN_DIR}}/hrun"
     case ":$PATH:" in
         *":{{BIN_DIR}}:"*) ;;
         *) echo "  WARNING: {{BIN_DIR}} is not on PATH — add it or chobby won't resolve." ;;

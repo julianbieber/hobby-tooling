@@ -182,7 +182,10 @@ def hcdev-dev-panes [claude_cmd: string, mode: string] {
     } else {
         $"pane split_direction=\"vertical\" {
         pane size=\"65%\" name=\"editor\"
-        pane size=\"35%\" command=\"($claude_cmd)\" name=\"claude\" close_on_exit=false
+        pane size=\"35%\" split_direction=\"horizontal\" {
+            pane size=\"50%\" command=\"($claude_cmd)\" name=\"claude\" close_on_exit=false
+            pane size=\"50%\" name=\"run\"
+        }
     }"
     }
     $"($main)
