@@ -102,20 +102,36 @@ fn pane_state(id: &str) -> Pane {
     let Ok(json) = run(zellij().args(["action", "list-panes", "-a", "--json"])) else {
         return Pane::Gone;
     };
-    let panes: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap_or_default();
+    hx_pane_state(&json, number)
+}
+
+fn hx_pane_state(list_panes_json: &str, number: u64) -> Pane {
+    let panes: Vec<serde_json::Value> = serde_json::from_str(list_panes_json).unwrap_or_default();
     let pane = panes
         .iter()
         .find(|p| p["is_plugin"].as_bool() == Some(false) && p["id"].as_u64() == Some(number))
-        .filter(|p| {
-            p["terminal_command"]
-                .as_str()
-                .is_some_and(|c| c == "hx" || c.starts_with("hx "))
-        });
+        .filter(|p| runs_hx(p));
     match pane {
         Some(p) if p["exited"].as_bool() == Some(true) => Pane::Exited,
         Some(_) => Pane::Running,
         None => Pane::Gone,
     }
+}
+
+fn runs_hx(pane: &serde_json::Value) -> bool {
+    [
+        "/terminal_command",
+        "/pane_command",
+        "/command_state/running/command/text",
+    ]
+    .into_iter()
+    .filter_map(|field| pane.pointer(field)?.as_str())
+    .filter_map(|command| command.split_whitespace().next())
+    .any(|program| {
+        Path::new(program)
+            .file_name()
+            .is_some_and(|name| name == "hx")
+    })
 }
 
 /// Opens `path` in the session's hx pane and focuses it: the pane opened by an earlier
@@ -149,4 +165,51 @@ pub fn open_in_hx(path: &Path) -> Result<(), String> {
     }
     std::fs::write(&file, &id).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(json: &str) -> &'static str {
+        match hx_pane_state(json, 1) {
+            Pane::Running => "running",
+            Pane::Exited => "exited",
+            Pane::Gone => "gone",
+        }
+    }
+
+    #[test]
+    fn hx_pane_is_found_by_terminal_command_in_a_headless_session() {
+        let json = r#"[{"id":1,"is_plugin":false,"exited":false,"terminal_command":"hx /a.md"}]"#;
+        assert_eq!(state(json), "running");
+    }
+
+    #[test]
+    fn hx_pane_is_found_by_pane_command_when_a_client_is_attached() {
+        let json = r#"[{"id":1,"is_plugin":false,"exited":false,"terminal_command":null,
+            "pane_command":"/home/u/.cargo/bin/hx /a.md",
+            "command_state":{"running":{"command":{"text":"hx /a.md"}}}}]"#;
+        assert_eq!(state(json), "running");
+    }
+
+    #[test]
+    fn exited_hx_pane_is_reported_exited() {
+        let json = r#"[{"id":1,"is_plugin":false,"exited":true,"terminal_command":null,
+            "pane_command":"/usr/bin/hx /a.md"}]"#;
+        assert_eq!(state(json), "exited");
+    }
+
+    #[test]
+    fn pane_running_another_program_is_gone() {
+        let json = r#"[{"id":1,"is_plugin":false,"exited":false,"terminal_command":null,
+            "pane_command":"/usr/bin/hxd /a.md"}]"#;
+        assert_eq!(state(json), "gone");
+    }
+
+    #[test]
+    fn plugin_with_the_same_id_is_gone() {
+        let json = r#"[{"id":1,"is_plugin":true,"exited":false,"terminal_command":"hx"}]"#;
+        assert_eq!(state(json), "gone");
+    }
 }
