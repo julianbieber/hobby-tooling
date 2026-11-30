@@ -699,7 +699,7 @@ fn a_seed_stores_pinned_sources_so_they_are_served_without_a_request() {
 }
 
 #[test]
-fn refresh_prints_nothing_and_builds_schema_3() {
+fn refresh_prints_nothing_and_builds_the_current_schema() {
     let home = Home::new("schema");
     library(&home);
     let out = home.run(&home.root, &["refresh"], None);
@@ -712,4 +712,64 @@ fn rusqlite_free_version(path: &Path) -> i64 {
     let bytes = fs::read(path).unwrap();
     let field: [u8; 4] = bytes[60..64].try_into().unwrap();
     i64::from(i32::from_be_bytes(field))
+}
+
+#[test]
+fn cards_of_one_run_link_to_each_other_and_to_notes_files() {
+    let home = Home::new("links");
+    let (wt, notes) = home.task("p/t/k");
+    let first = home.new_dir(&wt, "how do I spawn a collider?");
+    let second = home.new_dir(&wt, "how do I make it static?");
+    fs::create_dir_all(notes.join("design")).unwrap();
+    fs::write(notes.join("design/flap.md"), "design\n").unwrap();
+    let stem = |d: &Path| d.file_name().unwrap().to_string_lossy().into_owned();
+    let to_second = format!("p/t/k/{}", stem(&second));
+    let to_first = format!("p/t/k/{}", stem(&first));
+
+    let card = format!(
+        r#"{{"verdict": [{{"text": "Spawn it.\nThen read [[{to_second}]]."}}], "see": ["p/t/k/design/flap.md"]}}"#
+    );
+    let out = home.run(&wt, &["render", first.to_str().unwrap(), "-"], Some(&card));
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let card =
+        format!(r#"{{"verdict": [{{"text": "Leave out the body."}}], "see": ["{to_first}"]}}"#);
+    let out = home.run(&wt, &["render", second.to_str().unwrap(), "-"], Some(&card));
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let body = fs::read_to_string(rendered(&first)).unwrap();
+    assert!(
+        body.contains(&format!("verdict  Spawn it.\n         Then read [[{to_second}]]. [unsourced]\nsee      p/t/k/design/flap.md\n")),
+        "{body}"
+    );
+
+    let search = home.run(
+        &wt,
+        &["search", "--links-to", rendered(&second).to_str().unwrap()],
+        None,
+    );
+    assert_eq!(search.code, 0, "{}", search.stderr);
+    assert!(search.stdout.contains(&stem(&first)), "{}", search.stdout);
+    assert!(!search.stdout.contains(&stem(&second)), "{}", search.stdout);
+
+    let bad = home.run(
+        &wt,
+        &["render", second.to_str().unwrap(), "-"],
+        Some(r#"{"verdict": [{"text": "x"}], "see": ["p/t/k/gone"]}"#),
+    );
+    assert_eq!(bad.code, 1);
+    assert!(
+        bad.stderr.contains("render: see[0]: p/t/k/gone not found"),
+        "{}",
+        bad.stderr
+    );
+
+    fs::remove_file(notes.join("design/flap.md")).unwrap();
+    let check = home.run(&wt, &["check", rendered(&first).to_str().unwrap()], None);
+    assert_eq!(check.code, 1);
+    assert!(
+        check
+            .stderr
+            .contains("see[0]: p/t/k/design/flap.md not found"),
+        "{}",
+        check.stderr
+    );
 }

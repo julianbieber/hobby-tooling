@@ -260,3 +260,38 @@ fn set_tags_is_seen_on_the_next_open() {
         ["2026-10-05-tile-texture"]
     );
 }
+
+#[test]
+fn a_card_lists_the_cards_linking_to_it() {
+    let f = fixture("links");
+    let notes = f.layout().notes();
+    fs::write(
+        notes.join("p2/t2/k2/research/sources/2026-11-01-gravity/card.json"),
+        r#"{"shape": "matrix", "verdict": {"text": "like [[p1/t/k/2026-10-01-tilemap-grid]]"}, "see": ["p1/t/k/design/notes.md"]}"#,
+    )
+    .unwrap();
+    let index = f.open();
+    let all = index.cards(&Filter::default()).unwrap();
+    let grid = all
+        .iter()
+        .find(|c| c.dir == f.dir("p1/t/k", "2026-10-01-tilemap-grid"))
+        .unwrap();
+    assert_eq!(grid.target(), "p1/t/k/2026-10-01-tilemap-grid");
+    assert_eq!(
+        stems(&index.linked_from(grid).unwrap()),
+        ["2026-11-01-gravity"]
+    );
+    let texture = all
+        .iter()
+        .find(|c| c.dir == f.dir("p1/t/k", "2026-10-05-tile-texture"))
+        .unwrap();
+    assert!(index.linked_from(texture).unwrap().is_empty());
+    let by_file = Filter {
+        links_to: Some("p1/t/k/design/notes.md".into()),
+        ..Filter::default()
+    };
+    assert_eq!(
+        stems(&index.cards(&by_file).unwrap()),
+        ["2026-11-01-gravity"]
+    );
+}

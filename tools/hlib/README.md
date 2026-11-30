@@ -25,7 +25,7 @@ attaches in the current terminal.
 ## The screen
 
 The card list (newest first, or best match while searching) on the left; the selected
-card and the cards related to it on the right.
+card, the cards related to it, and the cards linking to it on the right.
 
 | key | does |
 | --- | --- |
@@ -35,13 +35,14 @@ card and the cards related to it on the right.
 | `d` | date range `FROM..TO`, either side empty, a side may be a prefix (`2026-10`) |
 | `c` | clear every filter |
 | `a` / `x` | add / remove tags on the selected card, `tab` completing from the tags in use |
-| `tab` | move to the related list; `l` there selects that card in the main list |
+| `tab` | move to the related list, then the linked-from list; `l` there selects that card in the main list |
 | `enter` | open the card in hx |
 | `J` / `K` | scroll the card |
 | `R` | re-read the index |
 
 **Related** means sharing a cited source, a tag, a crate, or the task, ranked in that
-order; each row says which.
+order; each row says which. **Linked from** lists the cards whose `see` or inline
+`[[…]]` names this one.
 
 **hx** opens in one pane to the right of the list. The first `enter` creates it; later
 ones send `:open <path>` to that same pane, so the session never holds more than one.

@@ -13,6 +13,38 @@ pub fn target_at(text: &str, line: u32, character: u32) -> Option<String> {
     })
 }
 
+/// The link target `gd` at `line`/`character` should open in the editor: an inline
+/// `[[target]]` under the cursor, or the target on a line of the `see` section.
+pub fn note_target_at(text: &str, line: u32, character: u32) -> Option<String> {
+    let row = nth_line(text, line)?;
+    let cursor = byte_offset(row, character);
+    let inline = row.match_indices("[[").find_map(|(open, _)| {
+        let rest = row.get(open + 2..)?;
+        let end = rest.find("]]")?;
+        let target = rest.get(..end)?;
+        let close = open + 2 + end + 2;
+        (open <= cursor && cursor < close && !target.contains('[')).then(|| target.to_string())
+    });
+    inline.or_else(|| see_target(text, usize::try_from(line).ok()?))
+}
+
+fn see_target(text: &str, line: usize) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let row = lines.get(line)?;
+    let head = lines
+        .get(..=line)?
+        .iter()
+        .rev()
+        .find(|l| !l.starts_with(' ') && !l.is_empty())?;
+    let target = if row.starts_with(' ') {
+        row.trim()
+    } else {
+        row.strip_prefix("see ")?.trim()
+    };
+    let is_target = head.starts_with("see ") && !target.is_empty() && !target.contains(' ');
+    is_target.then(|| target.to_string())
+}
+
 fn nth_line(text: &str, line: u32) -> Option<&str> {
     text.lines().nth(usize::try_from(line).ok()?)
 }
@@ -81,8 +113,6 @@ mod tests {
         u32::try_from(line.get(..byte).unwrap().encode_utf16().count()).unwrap()
     }
 
-    // The cursor anywhere inside a source line's URL yields the whole URL,
-    // stopping at the padding before the frame.
     #[test]
     fn cursor_inside_url_yields_whole_url() {
         let line = CARD.lines().next().unwrap();
@@ -93,8 +123,6 @@ mod tests {
         );
     }
 
-    // Columns are UTF-16: the `│` and `↳` before a snippet link must not shift
-    // the cursor off the URL, and a `#L` anchor stays part of it.
     #[test]
     fn column_after_multibyte_frame_resolves() {
         let line = CARD.lines().nth(1).unwrap();
@@ -104,7 +132,6 @@ mod tests {
         );
     }
 
-    // A cursor off any link, or on the ref after one, opens nothing.
     #[test]
     fn cursor_off_url_yields_none() {
         let line0 = CARD.lines().next().unwrap();
@@ -114,8 +141,6 @@ mod tests {
         assert_eq!(url_at(CARD, 1, col(line1, "[2]")), None);
     }
 
-    // On a card, `[k]` anywhere in a slot resolves to the `source` slot's
-    // entry `[k]`, whether it is the slot's first line or a continuation.
     #[test]
     fn card_ref_opens_its_source() {
         let card = format!("{CARD}\n│          [2] https://github.com/b/e/blob/main/x.rs      │");
@@ -131,8 +156,6 @@ mod tests {
         );
     }
 
-    // A matrix or figure lists its sources flush left after the body; a ref in
-    // the body resolves there, and one the list omits opens nothing.
     #[test]
     fn sheet_ref_opens_its_source_or_nothing() {
         let sheet = "\
@@ -150,7 +173,6 @@ looks like | pooling water [6] | smoke [2] | [unsourced]
         assert_eq!(target_at(sheet, 2, col(body, "[unsourced]") + 1), None);
     }
 
-    // A `[k]` that is only mentioned, not listed with a URL, is no source.
     #[test]
     fn ref_without_url_is_not_a_source() {
         let text = "│ verdict  see [3]  │\n│          [3] not a link │";
@@ -158,7 +180,33 @@ looks like | pooling water [6] | smoke [2] | [unsourced]
         assert_eq!(target_at(text, 0, col(line, "[3]")), None);
     }
 
-    // A URL with no frame after it (a matrix or figure line) runs to line end.
+    #[test]
+    fn inline_link_under_cursor_is_a_note_target() {
+        let text = "verdict  read [[p/t/k/2026-11-29-a]] first [1]";
+        let line = text.lines().next().unwrap();
+        assert_eq!(
+            note_target_at(text, 0, col(line, "p/t")).as_deref(),
+            Some("p/t/k/2026-11-29-a")
+        );
+        assert_eq!(note_target_at(text, 0, col(line, "first")), None);
+        assert_eq!(note_target_at(text, 0, col(line, "[1]")), None);
+    }
+
+    #[test]
+    fn every_line_of_the_see_section_is_a_note_target() {
+        let text = "verdict  x\n         y\nsee      p/t/k/2026-11-29-a\n         p/t/k/design/flap.md\nsource   [1] https://e.com";
+        assert_eq!(
+            note_target_at(text, 2, 12).as_deref(),
+            Some("p/t/k/2026-11-29-a")
+        );
+        assert_eq!(
+            note_target_at(text, 3, 2).as_deref(),
+            Some("p/t/k/design/flap.md")
+        );
+        assert_eq!(note_target_at(text, 1, 10), None);
+        assert_eq!(note_target_at(text, 4, 12), None);
+    }
+
     #[test]
     fn url_at_end_of_line_runs_to_end() {
         let text = "  [3] http://example.com/a";

@@ -11,17 +11,18 @@ use regex::Regex;
 use rusqlite::{Connection, Transaction, params, params_from_iter, types::Value};
 
 use crate::Error;
+use crate::card;
 use crate::layout::{EXT, Layout};
 use crate::lock::{self, Versions};
 use crate::marks;
 
 /// The `PRAGMA user_version` naming the table layout. An index of any other version is
 /// rebuilt on open.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 pub const UNPINNED: &str = "unpinned";
 
-const TABLES: [&str; 6] = ["cards", "crates", "tags", "urls", "idents", "docs"];
+const TABLES: [&str; 7] = ["cards", "crates", "tags", "urls", "idents", "links", "docs"];
 const CARD_FILES: [&str; 5] = [
     "question.txt",
     "card.json",
@@ -59,6 +60,15 @@ pub struct Card {
 }
 
 impl Card {
+    /// `<project>/<topic>/<task>/<stem>`, what a link to this card names.
+    pub fn target(&self) -> String {
+        let stem = Path::new(&self.dir)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        format!("{}/{stem}", self.location())
+    }
+
     /// `<project>/<topic>/<task>`, the task the card was researched in.
     pub fn location(&self) -> String {
         format!("{}/{}/{}", self.project, self.topic, self.task)
@@ -77,6 +87,8 @@ pub struct Filter {
     pub to: Option<String>,
     pub krate: Option<String>,
     pub project: Option<String>,
+    /// Only cards linking to this target, `<project>/<topic>/<task>/<stem>` for a card.
+    pub links_to: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +240,11 @@ impl Index {
             wheres.push("EXISTS (SELECT 1 FROM tags g WHERE g.dir = c.dir AND g.tag = ?)".into());
             params.push(Value::Text(tag.clone()));
         }
+        if let Some(target) = &filter.links_to {
+            wheres
+                .push("EXISTS (SELECT 1 FROM links l WHERE l.dir = c.dir AND l.target = ?)".into());
+            params.push(Value::Text(target.clone()));
+        }
         let mut eq = |column: &str, value: &Option<String>, op: &str| {
             if let Some(v) = value {
                 wheres.push(format!("c.{column} {op} ?"));
@@ -278,6 +295,14 @@ impl Index {
         )?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, usize>(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The unretracted cards that link to `card`, newest first.
+    pub fn linked_from(&self, card: &Card) -> Result<Vec<Card>, Error> {
+        self.cards(&Filter {
+            links_to: Some(card.target()),
+            ..Filter::default()
+        })
     }
 
     /// The unretracted cards sharing a cited source, a tag, a crate or the task with
@@ -490,7 +515,12 @@ fn create_schema(conn: &mut Connection) -> Result<(), Error> {
         [],
     )?;
     tx.execute("CREATE INDEX crates_dir ON crates(dir)", [])?;
-    for (table, col) in [("tags", "tag"), ("urls", "url"), ("idents", "ident")] {
+    for (table, col) in [
+        ("tags", "tag"),
+        ("urls", "url"),
+        ("idents", "ident"),
+        ("links", "target"),
+    ] {
         tx.execute(&format!("CREATE TABLE {table} (dir TEXT, {col} TEXT)"), [])?;
         tx.execute(&format!("CREATE INDEX {table}_dir ON {table}(dir)"), [])?;
         tx.execute(&format!("CREATE INDEX {table}_{col} ON {table}({col})"), [])?;
@@ -668,6 +698,9 @@ fn index_card(
     }
     for i in &idents {
         tx.execute("INSERT INTO idents VALUES (?1,?2)", params![key, i])?;
+    }
+    for target in card::json_links(&card) {
+        tx.execute("INSERT INTO links VALUES (?1,?2)", params![key, target])?;
     }
     tx.execute(
         "INSERT INTO docs VALUES (?1,?2,?3,?4,?5,?6)",

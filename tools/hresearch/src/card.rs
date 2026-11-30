@@ -10,24 +10,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub const SLOTS: [&str; 4] = ["verdict", "how", "snippet", "breaks"];
-pub const MAX_VERDICT: usize = 4;
-pub const MAX_HOW: usize = 10;
-pub const MAX_SNIPPET_LINES: usize = 25;
-pub const MAX_QUOTE_CHARS: usize = 300;
 
 pub const PRECEDENT: &str = "precedent";
-pub const MATRIX_MAX_CRITERIA: usize = 6;
 pub const MATRIX_MIN_OPTIONS: usize = 2;
-pub const MATRIX_MAX_OPTIONS: usize = 6;
-pub const CELL_MAX_WORDS: usize = 8;
-pub const CELL_MAX_CHARS: usize = 60;
 
 pub const FIGURE_MIN_LINES: usize = 3;
-pub const FIGURE_MAX_LINES: usize = 30;
-pub const FIGURE_MAX_COLS: usize = 78;
-pub const FIGURE_SEGMENT_MAX_WORDS: usize = 5;
-pub const CAPTION_MAX_WORDS: usize = 16;
-pub const CAPTION_MAX_CHARS: usize = 120;
 
 const LABEL_WIDTH: usize = 9;
 
@@ -120,6 +107,8 @@ pub struct Context<'a> {
     pub date: &'a str,
     pub sources: &'a BTreeMap<i64, String>,
     pub source_text: &'a dyn Fn(i64) -> Result<String, String>,
+    /// Whether a link target, from `see` or an inline `[[target]]`, can be linked to.
+    pub link_exists: &'a dyn Fn(&str) -> bool,
 }
 
 /// A validated research file, ready to render.
@@ -130,6 +119,7 @@ pub enum Model {
     Figure(FigureModel),
 }
 
+/// A claim of the writer's own: one or more lines, with the source backing it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub text: String,
@@ -159,6 +149,7 @@ pub struct CardModel {
     pub how: Option<Vec<Item>>,
     pub snippet: Option<Snippet>,
     pub breaks: Option<Vec<Quote>>,
+    pub see: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,6 +174,7 @@ pub struct MatrixModel {
     pub options: Vec<MatrixOption>,
     pub verdict_option: String,
     pub verdict_text: String,
+    pub see: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +182,7 @@ pub struct FigureModel {
     pub lines: Vec<String>,
     pub caption: String,
     pub src: i64,
+    pub see: Vec<String>,
 }
 
 /// The shape a card JSON names: `card` when it names none, `None` when it names one
@@ -205,6 +198,7 @@ pub fn shape_of(card: &Value) -> Option<Shape> {
 /// each naming the slot, cell or line it is about.
 pub fn validate(card: &Value, ctx: &Context<'_>) -> Result<Model, Vec<String>> {
     let mut problems = Vec::new();
+    let see = see(card, ctx, &mut problems);
     let model = match shape_of(card) {
         Some(Shape::Card) => validate_card(card, ctx, &mut problems).map(Model::Card),
         Some(Shape::Matrix) => validate_matrix(card, ctx, &mut problems).map(Model::Matrix),
@@ -214,8 +208,15 @@ pub fn validate(card: &Value, ctx: &Context<'_>) -> Result<Model, Vec<String>> {
             None
         }
     };
-    match model {
-        Some(m) if problems.is_empty() => Ok(m),
+    match (model, see) {
+        (Some(mut m), Some(see)) if problems.is_empty() => {
+            match &mut m {
+                Model::Card(c) => c.see = see,
+                Model::Matrix(x) => x.see = see,
+                Model::Figure(f) => f.see = see,
+            }
+            Ok(m)
+        }
         _ => Err(problems),
     }
 }
@@ -250,6 +251,74 @@ pub fn cited(model: &Model) -> Vec<i64> {
     ids.into_iter().collect()
 }
 
+/// Every link target the model holds, its `see` list first and then the inline
+/// `[[target]]`s in reading order, each once.
+pub fn links(model: &Model) -> Vec<String> {
+    let (see, texts): (&[String], Vec<&str>) = match model {
+        Model::Card(c) => (
+            &c.see,
+            [&c.verdict, &c.how]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|i| i.text.as_str())
+                .collect(),
+        ),
+        Model::Matrix(m) => (
+            &m.see,
+            std::iter::once(m.verdict_text.as_str())
+                .chain(m.options.iter().flat_map(|o| {
+                    o.cells.values().filter_map(|c| match c {
+                        Cell::Text { text, .. } => Some(text.as_str()),
+                        Cell::Precedent(_) => None,
+                    })
+                }))
+                .collect(),
+        ),
+        Model::Figure(f) => (&f.see, vec![f.caption.as_str()]),
+    };
+    let mut out: Vec<String> = Vec::new();
+    let inline = texts.into_iter().flat_map(inline_links);
+    for target in see.iter().map(String::as_str).chain(inline) {
+        if !out.iter().any(|t| t == target) {
+            out.push(target.to_string());
+        }
+    }
+    out
+}
+
+/// Every link target an unvalidated card JSON holds, as [`links`] finds them in a
+/// model, for readers that index cards without rendering them.
+pub fn json_links(card: &Value) -> Vec<String> {
+    let mut texts = Vec::new();
+    json_texts(card, &mut texts);
+    let see = card
+        .get("see")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    let mut out: Vec<String> = Vec::new();
+    for target in see.chain(texts.iter().flat_map(|t| inline_links(t))) {
+        if !out.iter().any(|t| t == target) {
+            out.push(target.to_string());
+        }
+    }
+    out
+}
+
+fn json_texts<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+    match value {
+        Value::String(s) => out.push(s),
+        Value::Array(list) => list.iter().for_each(|v| json_texts(v, out)),
+        Value::Object(map) => map
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "see" | "code" | "quote" | "figure"))
+            .for_each(|(_, v)| json_texts(v, out)),
+        _ => {}
+    }
+}
+
 /// The research file's text. `ctx` must be the context `model` was validated against.
 pub fn render(model: &Model, ctx: &Context<'_>) -> String {
     match model {
@@ -264,9 +333,56 @@ pub fn norm(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+static INLINE_LINK: LazyLock<Option<Regex>> = LazyLock::new(|| re(r"\[\[([^\[\]\n]+)\]\]"));
+
+fn inline_links(text: &str) -> Vec<&str> {
+    INLINE_LINK.as_ref().map_or_else(Vec::new, |re| {
+        re.captures_iter(text)
+            .filter_map(|c| c.get(1))
+            .map(|m| m.as_str())
+            .collect()
+    })
+}
+
 fn single_line(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty() && !s.contains('\n'))
+}
+
+fn prose(v: Option<&Value>) -> Option<String> {
+    let s = v.and_then(Value::as_str)?;
+    let lines: Vec<&str> = s.split('\n').map(str::trim_end).collect();
+    let first = lines.iter().position(|l| !l.trim().is_empty())?;
+    let last = lines.iter().rposition(|l| !l.trim().is_empty())?;
+    Some(lines.get(first..=last)?.join("\n"))
+}
+
+fn check_inline(prefix: &str, text: &str, ctx: &Context<'_>, problems: &mut Vec<String>) {
+    for target in inline_links(text) {
+        if !(ctx.link_exists)(target) {
+            problems.push(format!("{prefix}: [[{target}]] not found"));
+        }
+    }
+}
+
+fn see(card: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) -> Option<Vec<String>> {
+    let Some(value) = card.get("see") else {
+        return Some(Vec::new());
+    };
+    let Some(list) = value.as_array().filter(|l| !l.is_empty()) else {
+        problems.push("see: must be a non-empty list of link targets".into());
+        return None;
+    };
+    let before = problems.len();
+    let mut out = Vec::new();
+    for (i, v) in list.iter().enumerate() {
+        match single_line(Some(v)) {
+            None => problems.push(format!("see[{i}]: must be a link target")),
+            Some(t) if !(ctx.link_exists)(t) => problems.push(format!("see[{i}]: {t} not found")),
+            Some(t) => out.push(t.to_string()),
+        }
+    }
+    (problems.len() == before).then_some(out)
 }
 
 fn src_of(v: &Map<String, Value>) -> Option<Option<i64>> {
@@ -302,19 +418,17 @@ fn validate_card(card: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) ->
     Some(CardModel {
         verdict: card
             .get("verdict")
-            .and_then(|v| items("verdict", v, MAX_VERDICT, ctx, problems)),
-        how: card
-            .get("how")
-            .and_then(|v| items("how", v, MAX_HOW, ctx, problems)),
+            .and_then(|v| items("verdict", v, ctx, problems)),
+        how: card.get("how").and_then(|v| items("how", v, ctx, problems)),
         snippet: card.get("snippet").and_then(|v| snippet(v, ctx, problems)),
         breaks: card.get("breaks").and_then(|v| breaks(v, ctx, problems)),
+        see: Vec::new(),
     })
 }
 
 fn items(
     slot: &str,
     value: &Value,
-    max: usize,
     ctx: &Context<'_>,
     problems: &mut Vec<String>,
 ) -> Option<Vec<Item>> {
@@ -322,24 +436,17 @@ fn items(
         problems.push(format!("{slot}: must be a non-empty list"));
         return None;
     };
-    if list.len() > max {
-        problems.push(format!("{slot}: at most {max} items, has {}", list.len()));
-    }
     let before = problems.len();
     let mut out = Vec::new();
     for (i, item) in list.iter().enumerate() {
+        let Some(text) = item.as_object().and_then(|o| prose(o.get("text"))) else {
+            problems.push(format!("{slot}[{i}]: text must be a non-empty string"));
+            continue;
+        };
         let Some(obj) = item.as_object() else {
-            problems.push(format!(
-                "{slot}[{i}]: text must be a non-empty single-line string"
-            ));
             continue;
         };
-        let Some(text) = single_line(obj.get("text")) else {
-            problems.push(format!(
-                "{slot}[{i}]: text must be a non-empty single-line string"
-            ));
-            continue;
-        };
+        check_inline(&format!("{slot}[{i}]"), &text, ctx, problems);
         let src = match src_of(obj) {
             Some(Some(s)) if !ctx.sources.contains_key(&s) => {
                 problems.push(format!("{slot}[{i}]: src {s} not in sources.json"));
@@ -351,10 +458,7 @@ fn items(
                 None
             }
         };
-        out.push(Item {
-            text: text.to_string(),
-            src,
-        });
+        out.push(Item { text, src });
     }
     (problems.len() == before).then_some(out)
 }
@@ -391,9 +495,6 @@ fn snippet(value: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) -> Opti
         }
     };
     let code_lines: Vec<&str> = code.trim_end_matches('\n').split('\n').collect();
-    if code_lines.len() > MAX_SNIPPET_LINES {
-        problems.push(format!("snippet: exceeds {MAX_SNIPPET_LINES} lines"));
-    }
     let src = src_of(obj).flatten();
     if composed {
         if let Some(s) = src.filter(|s| !ctx.sources.contains_key(s)) {
@@ -487,11 +588,6 @@ fn breaks(value: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) -> Optio
             problems.push(format!("breaks[{i}]: quote must be a non-empty string"));
             continue;
         };
-        if quote.chars().count() > MAX_QUOTE_CHARS {
-            problems.push(format!(
-                "breaks[{i}]: quote exceeds {MAX_QUOTE_CHARS} chars"
-            ));
-        }
         let Some((src, url)) = obj
             .and_then(src_of)
             .flatten()
@@ -508,7 +604,7 @@ fn breaks(value: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) -> Optio
                 problems.push(format!("breaks[{i}]: not verbatim in source [{src}]"));
             }
             Ok(_) => out.push(Quote {
-                quote: quote.to_string(),
+                quote: norm(quote),
                 src,
                 url: url.clone(),
             }),
@@ -517,39 +613,87 @@ fn breaks(value: &Value, ctx: &Context<'_>, problems: &mut Vec<String>) -> Optio
     (problems.len() == before).then_some(out)
 }
 
-fn row(label: &str, text: &str) -> String {
-    format!("{label:<LABEL_WIDTH$}{text}")
-        .trim_end()
-        .to_string()
-}
-
 fn ref_tag(src: Option<i64>) -> String {
     src.map_or_else(|| "[unsourced]".to_string(), |s| format!("[{s}]"))
 }
 
-fn render_card(card: &CardModel, ctx: &Context<'_>) -> String {
-    let mut lines = vec![format!("{}  {}", ctx.question, ctx.date), String::new()];
-    let mut slot = |label: &str, entries: Vec<String>| {
-        for (i, e) in entries.iter().enumerate() {
-            lines.push(row(if i == 0 { label } else { "" }, e));
+fn tagged(text: &str, tag: &str, indent: usize) -> Vec<String> {
+    let mut lines: Vec<String> = text
+        .split('\n')
+        .enumerate()
+        .map(|(i, l)| {
+            if i == 0 || l.is_empty() {
+                l.to_string()
+            } else {
+                format!("{}{l}", " ".repeat(indent))
+            }
+        })
+        .collect();
+    if let Some(last) = lines.last_mut().filter(|_| !tag.is_empty()) {
+        last.push(' ');
+        last.push_str(tag);
+    }
+    lines
+}
+
+struct Rows {
+    lines: Vec<String>,
+    width: usize,
+}
+
+impl Rows {
+    fn new(width: usize) -> Self {
+        Self {
+            lines: Vec::new(),
+            width,
         }
-    };
+    }
+
+    fn slot(&mut self, label: &str, entries: Vec<Vec<String>>) {
+        let labels: Vec<&str> = label.split('\n').collect();
+        let body: Vec<String> = entries.into_iter().flatten().collect();
+        let n = body.len().max(labels.len());
+        for i in 0..n {
+            let l = labels.get(i).copied().unwrap_or("");
+            let t = body.get(i).map_or("", String::as_str);
+            let w = self.width;
+            self.lines
+                .push(format!("{l:<w$}{t}").trim_end().to_string());
+        }
+    }
+}
+
+fn see_entries(see: &[String]) -> Vec<Vec<String>> {
+    see.iter().map(|t| vec![t.clone()]).collect()
+}
+
+fn render_card(card: &CardModel, ctx: &Context<'_>) -> String {
+    let mut rows = Rows::new(LABEL_WIDTH);
+    rows.lines = vec![format!("{}  {}", ctx.question, ctx.date), String::new()];
     if let Some(items) = &card.verdict {
-        slot(
+        rows.slot(
             "verdict",
             items
                 .iter()
-                .map(|i| format!("{} {}", i.text, ref_tag(i.src)))
+                .map(|i| tagged(&i.text, &ref_tag(i.src), 0))
                 .collect(),
         );
     }
     if let Some(items) = &card.how {
-        slot(
+        rows.slot(
             "how",
             items
                 .iter()
                 .enumerate()
-                .map(|(n, i)| format!("{}. {} {}", n + 1, i.text, ref_tag(i.src)))
+                .map(|(n, i)| {
+                    let number = format!("{}. ", n + 1);
+                    let indent = number.chars().count();
+                    let mut lines = tagged(&i.text, &ref_tag(i.src), indent);
+                    if let Some(first) = lines.first_mut() {
+                        first.insert_str(0, &number);
+                    }
+                    lines
+                })
                 .collect(),
         );
     }
@@ -563,15 +707,15 @@ fn render_card(card: &CardModel, ctx: &Context<'_>) -> String {
         let origin = s.link.clone().unwrap_or_else(|| "composed".to_string());
         let tag = s.src.map(|k| format!(" [{k}]")).unwrap_or_default();
         entries.push(format!("↳ {lang}{origin}{tag}"));
-        slot("snippet", entries);
+        rows.slot("snippet", vec![entries]);
     }
     if let Some(quotes) = &card.breaks {
-        slot(
+        rows.slot(
             "breaks",
             quotes
                 .iter()
-                .flat_map(|q| {
-                    [
+                .map(|q| {
+                    vec![
                         format!("\"{}\"", q.quote),
                         format!("— {} [{}]", q.url, q.src),
                     ]
@@ -579,20 +723,19 @@ fn render_card(card: &CardModel, ctx: &Context<'_>) -> String {
                 .collect(),
         );
     }
+    if !card.see.is_empty() {
+        rows.slot("see", see_entries(&card.see));
+    }
     let ids = cited(&Model::Card(card.clone()));
     if !ids.is_empty() {
-        slot(
+        rows.slot(
             "source",
             ids.iter()
-                .filter_map(|i| Some(format!("[{i}] {}", ctx.sources.get(i)?)))
+                .filter_map(|i| Some(vec![format!("[{i}] {}", ctx.sources.get(i)?)]))
                 .collect(),
         );
     }
-    lines.join("\n") + "\n"
-}
-
-fn word_count(s: &str) -> usize {
-    s.split_whitespace().count()
+    rows.lines.join("\n") + "\n"
 }
 
 fn text_cell(
@@ -609,20 +752,11 @@ fn text_cell(
         problems.push(format!("{prefix}: unknown keys"));
         return None;
     }
-    let Some(text) = single_line(obj.get("text")) else {
-        problems.push(format!(
-            "{prefix}: text must be a non-empty single-line string"
-        ));
+    let Some(text) = prose(obj.get("text")) else {
+        problems.push(format!("{prefix}: text must be a non-empty string"));
         return None;
     };
-    if text.chars().count() > CELL_MAX_CHARS {
-        problems.push(format!("{prefix}: text exceeds {CELL_MAX_CHARS} chars"));
-        return None;
-    }
-    if word_count(text) > CELL_MAX_WORDS {
-        problems.push(format!("{prefix}: text exceeds {CELL_MAX_WORDS} words"));
-        return None;
-    }
+    check_inline(prefix, &text, ctx, problems);
     let src = match src_of(obj) {
         Some(Some(s)) if ctx.sources.contains_key(&s) => Some(s),
         Some(None) => None,
@@ -634,10 +768,7 @@ fn text_cell(
             return None;
         }
     };
-    Some(Cell::Text {
-        text: text.to_string(),
-        src,
-    })
+    Some(Cell::Text { text, src })
 }
 
 fn precedent_cell(
@@ -680,27 +811,22 @@ fn criteria(card: &Value, problems: &mut Vec<String>) -> Option<Vec<String>> {
     let Some(list) = card
         .get("criteria")
         .and_then(Value::as_array)
-        .filter(|l| (1..=MATRIX_MAX_CRITERIA).contains(&l.len()))
+        .filter(|l| !l.is_empty())
     else {
-        problems.push(format!(
-            "criteria: must be a list of 1-{MATRIX_MAX_CRITERIA} names"
-        ));
+        problems.push("criteria: must be a non-empty list of names".into());
         return None;
     };
     let before = problems.len();
     let mut out = Vec::new();
     for (i, c) in list.iter().enumerate() {
-        match single_line(Some(c)) {
-            Some(name) if name.chars().count() <= CELL_MAX_CHARS && word_count(name) <= CELL_MAX_WORDS => {
-                if name == PRECEDENT || name == "verdict" {
-                    problems.push(format!("criteria[{i}]: '{name}' is a fixed row, not a criterion"));
-                } else {
-                    out.push(name.to_string());
-                }
+        match prose(Some(c)) {
+            Some(name) if name == PRECEDENT || name == "verdict" => {
+                problems.push(format!(
+                    "criteria[{i}]: '{name}' is a fixed row, not a criterion"
+                ));
             }
-            _ => problems.push(format!(
-                "criteria[{i}]: must be a single line of at most {CELL_MAX_WORDS} words and {CELL_MAX_CHARS} chars"
-            )),
+            Some(name) => out.push(name),
+            None => problems.push(format!("criteria[{i}]: must be a non-empty string")),
         }
     }
     if problems.len() != before {
@@ -723,10 +849,10 @@ fn validate_matrix(
     let Some(options) = card
         .get("options")
         .and_then(Value::as_array)
-        .filter(|o| (MATRIX_MIN_OPTIONS..=MATRIX_MAX_OPTIONS).contains(&o.len()))
+        .filter(|o| o.len() >= MATRIX_MIN_OPTIONS)
     else {
         problems.push(format!(
-            "options: must be a list of {MATRIX_MIN_OPTIONS}-{MATRIX_MAX_OPTIONS} entries"
+            "options: must be a list of at least {MATRIX_MIN_OPTIONS} entries"
         ));
         return None;
     };
@@ -740,11 +866,9 @@ fn validate_matrix(
             problems.push(format!("options[{i}]: must be an object"));
             continue;
         };
-        let name = single_line(obj.get("name")).filter(|n| n.chars().count() <= CELL_MAX_CHARS);
+        let name = prose(obj.get("name"));
         if name.is_none() {
-            problems.push(format!(
-                "options[{i}].name: must be a non-empty single-line string of at most {CELL_MAX_CHARS} chars"
-            ));
+            problems.push(format!("options[{i}].name: must be a non-empty string"));
         }
         let empty = Map::new();
         let cells = match obj.get("cells").and_then(Value::as_object) {
@@ -782,7 +906,7 @@ fn validate_matrix(
         }
         if let Some(name) = name {
             parsed.push(MatrixOption {
-                name: name.to_string(),
+                name,
                 cells: parsed_cells,
             });
         }
@@ -803,14 +927,12 @@ fn validate_matrix(
             if option.is_none() {
                 problems.push("verdict.option: must name exactly one option".into());
             }
-            match single_line(v.get("text")) {
-                None => {
-                    problems.push("verdict.text: must be a non-empty single-line string".into())
+            match prose(v.get("text")) {
+                None => problems.push("verdict.text: must be a non-empty string".into()),
+                Some(t) => {
+                    check_inline("verdict.text", &t, ctx, problems);
+                    verdict_parts = option.map(|o| (o.to_string(), t));
                 }
-                Some(t) if word_count(t) > CELL_MAX_WORDS => {
-                    problems.push(format!("verdict.text: exceeds {CELL_MAX_WORDS} words"));
-                }
-                Some(t) => verdict_parts = option.map(|o| (o.to_string(), t.to_string())),
             }
         }
     }
@@ -823,114 +945,72 @@ fn validate_matrix(
         options: parsed,
         verdict_option,
         verdict_text,
+        see: Vec::new(),
     })
 }
 
-fn cell_text(crit: &str, opt: &MatrixOption) -> String {
+fn cell_text(crit: &str, opt: &MatrixOption, indent: usize) -> Vec<String> {
     match opt.cells.get(crit) {
-        Some(Cell::Precedent(None)) => "none found".into(),
-        Some(Cell::Precedent(Some(s))) => format!("[{s}]"),
-        Some(Cell::Text { text, src: Some(s) }) => format!("{text} [{s}]"),
-        Some(Cell::Text { text, src: None }) => text.clone(),
-        None => String::new(),
+        Some(Cell::Precedent(None)) => vec!["none found".into()],
+        Some(Cell::Precedent(Some(s))) => vec![format!("[{s}]")],
+        Some(Cell::Text { text, src }) => tagged(
+            text,
+            &src.map(|s| format!("[{s}]")).unwrap_or_default(),
+            indent,
+        ),
+        None => Vec::new(),
     }
 }
 
 fn render_matrix(m: &MatrixModel, ctx: &Context<'_>) -> String {
-    let mut rows: Vec<(String, Vec<String>)> = m
+    let labels: Vec<&str> = m
         .criteria
         .iter()
-        .chain(std::iter::once(&PRECEDENT.to_string()))
-        .map(|crit| {
-            (
-                crit.clone(),
-                m.options.iter().map(|o| cell_text(crit, o)).collect(),
-            )
-        })
+        .map(String::as_str)
+        .chain([PRECEDENT])
         .collect();
-    rows.push((
-        "verdict".into(),
-        m.options
-            .iter()
-            .map(|o| {
-                if o.name == m.verdict_option {
-                    m.verdict_text.clone()
-                } else {
-                    String::new()
-                }
-            })
-            .collect(),
-    ));
-    let label_width = rows
+    let width = labels
         .iter()
-        .map(|(l, _)| l.chars().count())
+        .flat_map(|l| l.split('\n'))
+        .map(|l| l.chars().count())
+        .chain([LABEL_WIDTH - 2, "verdict".len()])
         .max()
-        .unwrap_or(0);
-    let widths: Vec<usize> = m
-        .options
-        .iter()
-        .enumerate()
-        .map(|(i, o)| {
-            rows.iter()
-                .filter_map(|(_, cells)| cells.get(i))
-                .map(|c| c.chars().count())
-                .chain(std::iter::once(o.name.chars().count()))
-                .max()
-                .unwrap_or(0)
-        })
-        .collect();
-    let fmt_row = |label: &str, cells: &[String]| {
-        let mut parts = vec![pad(label, label_width)];
-        parts.extend(cells.iter().zip(&widths).map(|(c, w)| pad(c, *w)));
-        parts.join(" | ") + " |"
-    };
-    let names: Vec<String> = m.options.iter().map(|o| o.name.clone()).collect();
-    let mut lines = vec![
-        format!("question: {}", ctx.question),
-        String::new(),
-        fmt_row("", &names),
-    ];
-    lines.extend(rows.iter().map(|(l, c)| fmt_row(l, c)));
-    lines.push(String::new());
-    for i in cited(&Model::Matrix(m.clone())) {
-        if let Some(url) = ctx.sources.get(&i) {
-            lines.push(format!("[{i}] {url}"));
+        .unwrap_or(0)
+        + 2;
+    let mut rows = Rows::new(width);
+    rows.lines = vec![format!("question: {}", ctx.question), String::new()];
+    let name_line = m.verdict_option.split('\n').next().unwrap_or("");
+    let verdict = format!("{name_line} — {}", m.verdict_text);
+    rows.slot("verdict", vec![tagged(&verdict, "", 0)]);
+    for opt in &m.options {
+        rows.lines.push(String::new());
+        for (i, line) in opt.name.split('\n').enumerate() {
+            rows.lines.push(if i == 0 {
+                format!("── {line} ──")
+            } else {
+                format!("   {line}")
+            });
+        }
+        for label in &labels {
+            rows.slot(label, vec![cell_text(label, opt, 0)]);
         }
     }
-    lines.join("\n") + "\n"
-}
-
-fn pad(s: &str, width: usize) -> String {
-    format!("{s:<width$}")
+    if !m.see.is_empty() {
+        rows.lines.push(String::new());
+        rows.slot("see", see_entries(&m.see));
+    }
+    rows.lines.push(String::new());
+    for i in cited(&Model::Matrix(m.clone())) {
+        if let Some(url) = ctx.sources.get(&i) {
+            rows.lines.push(format!("[{i}] {url}"));
+        }
+    }
+    rows.lines.join("\n") + "\n"
 }
 
 fn is_drawing(c: char) -> bool {
     "|+/\\<>^=#".contains(c)
         || matches!(u32::from(c), 0x2500..=0x257F | 0x2190..=0x21FF | 0x2580..=0x259F | 0x25A0..=0x25FF)
-}
-
-fn segments(line: &str) -> Vec<String> {
-    let chars: Vec<char> = line.chars().collect();
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut i = 0;
-    while let Some(&c) = chars.get(i) {
-        if c == ' ' && chars.get(i + 1) == Some(&' ') {
-            out.push(std::mem::take(&mut current));
-            while chars.get(i) == Some(&' ') {
-                i += 1;
-            }
-            continue;
-        }
-        if is_drawing(c) {
-            out.push(std::mem::take(&mut current));
-        } else {
-            current.push(c);
-        }
-        i += 1;
-    }
-    out.push(current);
-    out
 }
 
 fn validate_figure(
@@ -963,29 +1043,15 @@ fn validate_figure(
         lines.pop();
     }
     let before = problems.len();
-    if !(FIGURE_MIN_LINES..=FIGURE_MAX_LINES).contains(&lines.len()) {
+    if lines.len() < FIGURE_MIN_LINES {
         problems.push(format!(
-            "figure: must have {FIGURE_MIN_LINES}-{FIGURE_MAX_LINES} lines, has {}",
+            "figure: must have at least {FIGURE_MIN_LINES} lines, has {}",
             lines.len()
         ));
     }
     for (n, line) in lines.iter().enumerate() {
-        let n = n + 1;
         if line.contains('\t') {
-            problems.push(format!("figure: line {n}: contains a tab"));
-        }
-        if line.chars().count() > FIGURE_MAX_COLS {
-            problems.push(format!(
-                "figure: line {n}: wider than {FIGURE_MAX_COLS} columns"
-            ));
-        }
-        for seg in segments(line) {
-            let words = word_count(&seg);
-            if words > FIGURE_SEGMENT_MAX_WORDS {
-                problems.push(format!(
-                    "figure: line {n}: {words}-word run is prose, label at most {FIGURE_SEGMENT_MAX_WORDS}"
-                ));
-            }
+            problems.push(format!("figure: line {}: contains a tab", n + 1));
         }
     }
     if !lines.iter().any(|l| l.chars().any(is_drawing)) {
@@ -1000,21 +1066,11 @@ fn validate_figure(
     match caption {
         None => problems.push("caption: must be exactly {text, src}".into()),
         Some(c) => {
-            let text = match single_line(c.get("text")) {
-                None => {
-                    problems.push("caption: text must be a non-empty single-line string".into());
-                    None
-                }
-                Some(t) if t.chars().count() > CAPTION_MAX_CHARS => {
-                    problems.push(format!("caption: text exceeds {CAPTION_MAX_CHARS} chars"));
-                    None
-                }
-                Some(t) if word_count(t) > CAPTION_MAX_WORDS => {
-                    problems.push(format!("caption: text exceeds {CAPTION_MAX_WORDS} words"));
-                    None
-                }
-                Some(t) => Some(t.to_string()),
-            };
+            let text = prose(c.get("text"));
+            match &text {
+                None => problems.push("caption: text must be a non-empty string".into()),
+                Some(t) => check_inline("caption", t, ctx, problems),
+            }
             let src = src_of(c).flatten().filter(|s| ctx.sources.contains_key(s));
             if src.is_none() {
                 problems.push("caption: src is required and must be in sources.json".into());
@@ -1030,6 +1086,7 @@ fn validate_figure(
         lines,
         caption,
         src,
+        see: Vec::new(),
     })
 }
 
@@ -1042,7 +1099,17 @@ fn render_figure(f: &FigureModel, ctx: &Context<'_>) -> String {
             format!("    {l}")
         }
     }));
-    body.push(format!("    {} [{}]", f.caption, f.src));
+    body.extend(
+        tagged(&f.caption, &format!("[{}]", f.src), 0)
+            .into_iter()
+            .map(|l| if l.is_empty() { l } else { format!("    {l}") }),
+    );
+    if !f.see.is_empty() {
+        body.push(String::new());
+        let mut rows = Rows::new(LABEL_WIDTH);
+        rows.slot("see", see_entries(&f.see));
+        body.extend(rows.lines);
+    }
     body.push(String::new());
     body.push(format!(
         "[{}] {}",
