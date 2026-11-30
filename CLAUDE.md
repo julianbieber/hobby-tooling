@@ -500,7 +500,8 @@ turns that into `--pr`.
 ## Two session modes, chosen each time a session starts
 
 A task's session is one of two shapes, and every tab in it has the same one. **Editor
-mode** (`hobby-dev`) is Helix beside Claude. **Claude mode** (`hobby-claude`, `hcdev wt
+mode** (`hobby-dev`) is for programming by hand: Helix beside Claude, with a nushell `run`
+pane under Claude for starting and trying the app. **Claude mode** (`hobby-claude`, `hcdev wt
 --claude`) is Claude beside `htab`, a ratatui overview of that tab's task or aspect — why it
 was started, what it builds and where it stops, the steps open and done, its PR and plan —
 with no editor pane; Alt n opens a shell when one is needed. The mode is picked at every
@@ -517,6 +518,20 @@ lookup by tab name strips it. A running session's mode is read back from the ses
 itself — a pane named `overview` — so an aspect tab opened later matches it without a
 record that could go stale. The notes tab keeps its
 layout (`## other-layouts-unchanged`).
+
+### `space l` in Helix runs a command in the `run` pane
+
+`bin/hrun <command>` types a command into the `run` pane of the caller's tab and presses
+Enter, so it runs in an interactive nushell that stays open, not detached like `happ`. It
+finds the pane by the name `run`, in the tab of `$ZELLIJ_PANE_ID`, so an aspect's tab
+sends to its own pane.
+
+`space l` runs one command, which is a stock Helix key, so the fork needs no change:
+`hrun set <command>` writes `space l` = `:sh hrun <command>` into the worktree's
+`.helix/config.toml`, which Helix merges over the global config. The file is kept out of
+git through `info/exclude`, so the command belongs to the task and goes with its
+worktree. The fork's workspace trust pins a hash of `.helix/`, so every `hrun set` makes
+the grant stale, and `:workspace-trust` both re-grants it and reloads the config.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 

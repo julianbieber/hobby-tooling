@@ -1,0 +1,77 @@
+#!/usr/bin/env nu
+# Run a command in the `run` pane of the calling pane's zellij tab, and bind
+# Helix's `space l` to one such command for the current worktree.
+#
+#   hrun <command>...    type <command> into the tab's `run` pane and press Enter,
+#                        as if typed there. Must be called from a pane of that tab
+#                        (Helix's `:sh` is one).
+#   hrun set <command>.. bind `space l` to `:sh hrun <command>` in the worktree's
+#                        `.helix/config.toml`, replacing the earlier command, and
+#                        keep that file out of git. Helix loads it after
+#                        `:workspace-trust`, which re-grants trust for the changed
+#                        `.helix/`.
+#   hrun show            the command `space l` runs in this worktree.
+#
+# The binding lives in the worktree, so each task carries its own and it goes
+# when the worktree does. Rewriting the file drops comments in it.
+
+def die [msg: string] {
+    print -e $"hrun: ($msg)"
+    exit 1
+}
+
+def run-pane [] {
+    let me = ($env.ZELLIJ_PANE_ID? | default "")
+    if $me == "" { die "not inside a zellij pane" }
+    let panes = (^zellij action list-panes -a --json | from json | where { not $in.is_plugin })
+    let own = ($panes | where id == ($me | into int) | get -o 0)
+    if $own == null { die $"pane ($me) not found in this session" }
+    let run = ($panes | where tab_id == $own.tab_id and title == "run" | get -o 0)
+    if $run == null { die "this tab has no pane named `run`" }
+    $"terminal_($run.id)"
+}
+
+def worktree-config [] {
+    let top = (do -i { ^git rev-parse --show-toplevel } | complete)
+    if $top.exit_code != 0 { die "not inside a git worktree" }
+    $top.stdout | str trim | path join ".helix" "config.toml"
+}
+
+def exclude-config [] {
+    let tracked = (^git ls-files -- .helix/config.toml | str trim)
+    if $tracked != "" { return }
+    let exclude = (^git rev-parse --git-path info/exclude | str trim | path expand)
+    let line = "/.helix/config.toml"
+    let present = if ($exclude | path exists) { open --raw $exclude | lines | any { $in == $line } } else { false }
+    if not $present {
+        mkdir ($exclude | path dirname)
+        $"($line)\n" | save --append $exclude
+    }
+}
+
+def --wrapped main [...command: string] {
+    if ($command | is-empty) {
+        die "usage: hrun <command>... | hrun set <command>... | hrun show"
+    }
+    let pane = (run-pane)
+    ^zellij action write-chars --pane-id $pane ($command | str join " ")
+    ^zellij action write --pane-id $pane 13
+}
+
+def --wrapped "main set" [...command: string] {
+    if ($command | is-empty) { die "usage: hrun set <command>..." }
+    let file = (worktree-config)
+    cd ($file | path dirname | path dirname)
+    let config = if ($file | path exists) { open $file } else { {} }
+    mkdir ($file | path dirname)
+    $config | upsert keys.normal.space.l $":sh hrun ($command | str join ' ')" | to toml | save -f $file
+    exclude-config
+    print $"space l → ($command | str join ' ')   \(:workspace-trust in Helix to load it)"
+}
+
+def "main show" [] {
+    let file = (worktree-config)
+    let bound = if ($file | path exists) { open $file | get -o keys.normal.space.l } else { null }
+    if ($bound | describe) != "string" { die "space l runs nothing in this worktree — hrun set <command>" }
+    $bound | str replace -r '^:sh hrun ' ''
+}

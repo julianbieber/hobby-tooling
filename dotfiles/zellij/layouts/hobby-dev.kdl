@@ -1,5 +1,5 @@
-// Hobby dev layout: Helix on the left, Claude (hobby account) on the right.
-// cwd is inherited from the launching shell.
+// Hobby dev layout: Helix on the left, Claude (hobby account) on the right with
+// the `run` shell below it. cwd is inherited from the launching shell.
 //
 // The Claude pane runs `chobby`, not `claude`. That matters: zellij panes inherit
 // the zellij *server's* environment, not the client's, so when zellij reuses an
@@ -9,6 +9,10 @@
 // No experts pane — a hobby task is a single repo, so there is only ever one
 // expert to talk to, and the per-task socket path would sit three levels deep.
 //
+// `run` is the default shell, nushell, for starting and trying the app by hand;
+// `hrun` types a command into it, and is what Helix's `space l` bindings call.
+// It finds the pane by its name, so the name is load-bearing.
+//
 // The compact bar is what shows a task's aspects, each a tab of this
 // session (`hcdev tab`). `hcdev-dev-panes` in hcdev.nu spells the same panes for
 // the layouts it renders, and the two must stay alike. hobby-claude.kdl is the
@@ -16,7 +20,10 @@
 layout {
     pane split_direction="vertical" {
         pane size="65%" name="editor"
-        pane size="35%" command="chobby" name="claude" close_on_exit=false
+        pane size="35%" split_direction="horizontal" {
+            pane size="50%" command="chobby" name="claude" close_on_exit=false
+            pane size="50%" name="run"
+        }
     }
     pane size=1 borderless=true {
         plugin location="compact-bar"
