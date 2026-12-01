@@ -93,8 +93,11 @@ the `task.json`, which is why `hwt forget` (whose whole job is removing that fil
 a task from one tool and not the other.
 
 A worktree with no `task.json` behind it is an **orphan**: on disk, recorded nowhere.
-`hwt orphans` lists them; `hdash` gives each one a card at the top of the list with an
-**Adopt** button that writes the file. Nothing adopts silently — a scan never writes.
+`hwt orphans` lists them; `hdash` does not — its list is the notes repo and nothing else.
+An orphan is a checkout root, a directory with `.git` directly inside: a plain clone kept
+under `~/fun_worktrees` (the bevy clone in `securi-noire/bevy`, there to link shader
+sources) sits at the topic level, and without that test each of its subdirectories was an
+orphan to `hwt orphans`, `hwt tree` and `hwt sync`, and a card in `hdash`.
 
 **Issue-less tasks stay first-class.** `hwt new` writes no `issue.md`, and a notes dir
 with only `task.json` is a complete task.
@@ -280,11 +283,8 @@ was removed. Start and Restore run the same `hwt restore` + `hcdev wt`; what sep
 two stages is whether a branch named after the task exists in `~/fun_repos/<project>`. The
 card's title is `issue.md`'s `title:` when there is one, else the task name.
 
-Three consequences worth knowing:
+Two consequences worth knowing:
 
-- **An orphan outranks everything but a session waiting on you.** A worktree the notes
-  repo has never heard of sorts above even a lifted block — only an open task whose Claude
-  session is idle sorts higher — and no toggle can hide it; a filter chip that is on can.
 - **Topic is not a grouping level.** The list is flat and globally sorted by how much
   attention an item wants; project and topic are printed on the card.
 - **`show_done` off is a load-bearing default** — there are ~25× more done tasks than
@@ -420,8 +420,8 @@ kind and state, and a click on one not yet started starts it.
 
 **Its worktree lives under `~/fun_aspects`, not beside the task.** About a
 dozen consumers read the third component under `~/fun_worktrees` as the task —
-`hcdev-task-parts`, `all-tasks` (orphans, `hwt sync`), hdash's `task_of` and
-orphan scan, `track-pr`, `zj-notes` — so a sibling `<task>@<name>`
+`hcdev-task-parts`, `all-tasks` (orphans, `hwt sync`), hdash's `task_of`,
+`track-pr`, `zj-notes` — so a sibling `<task>@<name>`
 dir would have been an orphan, a sync target, and a phantom notes dir on the
 first PR. Under a separate root each of them says "not a task" unchanged, and
 aspect awareness is added only where it is wanted: `hresearch` resolves an
