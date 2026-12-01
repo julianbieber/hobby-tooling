@@ -21,7 +21,7 @@ use crate::hits::Hits;
 use crate::model::item::{Item, Model, UiState, in_pr_scope, item_visible, merge, scan};
 use crate::model::pull::{PullError, PullMsg, PullOutcome, pull};
 use crate::model::task::{
-    BlockPrMsg, CachedPr, GitMsg, PrMsg, PrStatus, Task, TaskId, adopt, clear_pr_cache, read_git,
+    BlockPrMsg, CachedPr, GitMsg, PrMsg, PrStatus, Task, TaskId, clear_pr_cache, read_git,
     read_pr_cache, read_pr_status, record_block_pr_state, set_backlog, toggle_done, write_pr_cache,
 };
 use crate::refresh::{Landed, RefreshPoller};
@@ -628,9 +628,6 @@ impl DashView {
         let Some(item) = self.model.item(id) else {
             return;
         };
-        if !item.task.adopted {
-            return;
-        }
         let backlog = !item.backlogged();
         if let Err(err) = set_backlog(&Roots::of_user(), id, backlog) {
             warn!("recording backlog failed for {id:?}: {err}");
@@ -640,18 +637,6 @@ impl DashView {
             task.backlog = Some(backlog);
         }
         self.model_dirty = true;
-    }
-
-    fn adopt(&mut self, id: &TaskId) {
-        match adopt(&Roots::of_user(), id) {
-            Ok(()) => {
-                if let Some(task) = self.model.task_mut(id) {
-                    task.adopted = true;
-                }
-                self.model_dirty = true;
-            }
-            Err(err) => warn!("adopt failed for {id:?}: {err}"),
-        }
     }
 
     fn listed(&self) -> Vec<(Item<'_>, Option<SessionState>)> {

@@ -276,7 +276,7 @@ impl DashView {
     }
 
     fn header_items(&self) -> Vec<Item_> {
-        let (mut active, mut unstarted, mut done, mut orphans, mut parked) = (0, 0, 0, 0, 0);
+        let (mut active, mut unstarted, mut done, mut parked) = (0, 0, 0, 0);
         for task in &self.model.tasks {
             let item = Item { task };
             if let Some(sel) = &self.ui.selected_project
@@ -292,7 +292,6 @@ impl DashView {
                 Stage::Done => done += 1,
                 Stage::NotStarted => unstarted += 1,
                 Stage::Active | Stage::Removed => active += 1,
-                Stage::Orphan => orphans += 1,
             }
         }
         let scope = self
@@ -308,9 +307,6 @@ impl DashView {
         } else {
             format!("{scope}  ·  {active} active · {unstarted} not started")
         };
-        if orphans > 0 {
-            summary.push_str(&format!(" · {orphans} orphan worktrees"));
-        }
         if !self.ui.backlog_mode {
             if self.ui.show_done {
                 summary.push_str(&format!(" · {done} done"));
@@ -592,7 +588,6 @@ impl DashView {
             header.push(badge(&label, DIM));
         }
         let stage_badge = match stage {
-            Stage::Orphan => Some(("orphan", AMBER)),
             Stage::NotStarted => Some(("not started", DIM)),
             _ if !task.present => Some(("removed", DIM)),
             _ => None,
@@ -606,9 +601,6 @@ impl DashView {
                 SessionState::Busy => DIM,
             };
             header.push(badge(&session_label(&session, now), bg));
-        }
-        if stage == Stage::Orphan {
-            header.push(text("no task.json in the notes repo", Style::default().fg(DIM)).gap(3));
         }
         let main_label = self.main_label(item);
         for (i, b) in card_buttons(task, self.starts_session(task))
@@ -774,14 +766,12 @@ impl DashView {
             Stage::Active | Stage::Done => {
                 matches!(self.presences.of(task), Presence::None | Presence::Unknown)
             }
-            _ => false,
         }
     }
 
     fn main_label(&self, item: &Item<'_>) -> String {
         let task = item.task;
         match item.stage() {
-            Stage::Orphan => "Adopt".to_owned(),
             Stage::NotStarted => "Start task".to_owned(),
             Stage::Removed => "Restore".to_owned(),
             Stage::Active | Stage::Done => match self.presences.of(task) {

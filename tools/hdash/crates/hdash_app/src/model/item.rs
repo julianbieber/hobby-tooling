@@ -17,12 +17,6 @@ use super::task::{Task, TaskId, scan_tasks};
 /// primary button.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
-    /// A worktree with no `task.json` in the notes repo: **Adopt**.
-    ///
-    /// The notes repo is what records a task, so an orphan is a worktree nothing has recorded:
-    /// a state to resolve before the work can be tracked, not work to pick up. **Adopt** writes
-    /// the missing file; a scan never does.
-    Orphan,
     /// A recorded task with no worktree and no branch yet: **Start task**.
     NotStarted,
     /// A task whose worktree was removed but whose branch and notes survive: **Restore**.
@@ -49,9 +43,7 @@ impl<'a> Item<'a> {
     /// Lifecycle stage — what the primary button will be.
     pub fn stage(&self) -> Stage {
         let task = self.task;
-        if !task.adopted {
-            Stage::Orphan
-        } else if task.done {
+        if task.done {
             Stage::Done
         } else if !task.present && !task.has_branch {
             Stage::NotStarted
@@ -62,9 +54,8 @@ impl<'a> Item<'a> {
         }
     }
 
-    /// Whether the task's `task.json` records it backlogged. An orphan has no file, so never.
     pub fn backlogged(&self) -> bool {
-        self.task.adopted && self.task.backlog == Some(true)
+        self.task.backlog == Some(true)
     }
 
     /// The task's topic: the middle level of its path.
@@ -95,7 +86,6 @@ impl<'a> Item<'a> {
         }
         let busy = session == Some(SessionState::Busy);
         match stage {
-            Stage::Orphan => 1,
             Stage::Done => 9,
             _ if busy && !task.ready() && task.awaiting_review() == 0 => 4,
             Stage::NotStarted => 7,
@@ -170,8 +160,8 @@ impl Model {
     /// Every task as an item, in display order: by rank, then most recent activity, then name, so
     /// the order is total and stable.
     ///
-    /// Rank, first match wins: a task that is not done whose session is idle; an orphan; a lifted
-    /// block; a PR awaiting review; a busy session; active; blocked; not started; removed; done.
+    /// Rank, first match wins: a task that is not done whose session is idle; a lifted block;
+    /// a PR awaiting review; a busy session; active; blocked; not started; removed; done.
     pub fn items(&self, sessions: &HashMap<TaskId, SessionState>) -> Vec<Item<'_>> {
         let mut items: Vec<(u8, Item<'_>)> = self
             .tasks
@@ -246,9 +236,6 @@ pub fn rank_projects<'a>(projects: &'a [Project], tasks: &[Task], query: &str) -
 /// backlog mode and the session hides. `session` is the task's session state, for the Session
 /// chips.
 ///
-/// An orphan is never hidden by a toggle — it is the one item the app is asking the user to
-/// resolve — though a chip that is on can narrow it away like anything else.
-///
 /// Backlog mode shows only backlogged items that are not done; outside it a backlogged item is
 /// hidden while it is open, and a done one follows `show_done` like any other.
 pub fn item_visible(item: &Item<'_>, ui: &UiState, session: Option<SessionState>) -> bool {
@@ -278,9 +265,6 @@ pub fn chips_pass(item: &Item<'_>, ui: &UiState, session: Option<SessionState>) 
 /// [`item_visible`] the sidebar counts share.
 pub fn backlog_visible(item: &Item<'_>, ui: &UiState) -> bool {
     let stage = item.stage();
-    if stage == Stage::Orphan {
-        return true;
-    }
     let backlogged = item.backlogged();
     if ui.backlog_mode {
         backlogged && stage != Stage::Done
@@ -310,7 +294,6 @@ mod tests {
             }],
             id,
             dir,
-            adopted: true,
             present: true,
             done: false,
             block: None,
@@ -414,11 +397,9 @@ mod tests {
         removed.present = false;
         let mut done = task("p", "t", "z-done");
         done.done = true;
-        let mut orphan = task("p", "t", "z-orphan");
-        orphan.adopted = false;
 
         let m = model(vec![
-            ready, in_review, active, blocked, unstarted, removed, done, orphan,
+            ready, in_review, active, blocked, unstarted, removed, done,
         ]);
         let order: Vec<&str> = m
             .items(&HashMap::new())
@@ -428,7 +409,6 @@ mod tests {
         assert_eq!(
             order,
             vec![
-                "z-orphan",
                 "z-ready",
                 "z-in-review",
                 "z-active",
@@ -460,13 +440,10 @@ mod tests {
     fn visibility_honours_filters_and_defaults() {
         let mut done = task("p", "t", "finished");
         done.done = true;
-        let mut orphan = task("p", "t", "stray");
-        orphan.adopted = false;
         let m = model(vec![
             task("p", "t", "live"),
             done,
             task("other", "t", "elsewhere"),
-            orphan,
         ]);
         let items = m.items(&HashMap::new());
         let visible = |ui: &UiState| -> Vec<&str> {
@@ -480,21 +457,21 @@ mod tests {
         };
 
         let mut ui = UiState::default();
-        assert_eq!(visible(&ui), vec!["elsewhere", "live", "stray"]);
+        assert_eq!(visible(&ui), vec!["elsewhere", "live"]);
 
         ui.show_done = true;
         assert!(visible(&ui).contains(&"finished"));
         ui.show_done = false;
 
         ui.selected_project = Some("p".into());
-        assert_eq!(visible(&ui), vec!["live", "stray"]);
+        assert_eq!(visible(&ui), vec!["live"]);
 
         ui.hidden.insert(TaskId {
             project: "p".into(),
             topic: "t".into(),
             name: "live".into(),
         });
-        assert_eq!(visible(&ui), vec!["stray"]);
+        assert!(visible(&ui).is_empty());
     }
 
     #[test]
@@ -506,16 +483,7 @@ mod tests {
         parked_done.done = true;
         let mut unmarked = task("p", "t", "unmarked");
         unmarked.backlog = Some(false);
-        let mut orphan = task("p", "t", "stray");
-        orphan.adopted = false;
-        orphan.backlog = Some(true);
-        let m = model(vec![
-            task("p", "t", "live"),
-            parked,
-            parked_done,
-            unmarked,
-            orphan,
-        ]);
+        let m = model(vec![task("p", "t", "live"), parked, parked_done, unmarked]);
         let items = m.items(&HashMap::new());
         let visible = |ui: &UiState| -> Vec<&str> {
             let mut v: Vec<&str> = items
@@ -528,7 +496,7 @@ mod tests {
         };
 
         let mut ui = UiState::default();
-        assert_eq!(visible(&ui), vec!["live", "stray", "unmarked"]);
+        assert_eq!(visible(&ui), vec!["live", "unmarked"]);
 
         ui.show_done = true;
         assert!(
@@ -537,13 +505,11 @@ mod tests {
         );
 
         ui.backlog_mode = true;
-        assert_eq!(visible(&ui), vec!["parked", "stray"]);
+        assert_eq!(visible(&ui), vec!["parked"]);
     }
 
     #[test]
     fn sessions_move_cards_by_attention() {
-        let mut orphan = task("p", "t", "a-orphan");
-        orphan.adopted = false;
         let mut review = task("p", "t", "b-review");
         review.prs = vec![Pr {
             url: "https://gh/pr/2".into(),
@@ -557,7 +523,6 @@ mod tests {
         let mut done_idle = task("p", "t", "c-done-idle");
         done_idle.done = true;
         let m = model(vec![
-            orphan,
             review,
             task("p", "t", "d-active"),
             task("p", "t", "e-busy"),
@@ -577,14 +542,7 @@ mod tests {
         let order: Vec<&str> = m.items(&sessions).iter().map(|i| i.task_name()).collect();
         assert_eq!(
             order,
-            vec![
-                "f-idle",
-                "a-orphan",
-                "b-review",
-                "e-busy",
-                "d-active",
-                "c-done-idle"
-            ]
+            vec!["f-idle", "b-review", "e-busy", "d-active", "c-done-idle"]
         );
     }
 

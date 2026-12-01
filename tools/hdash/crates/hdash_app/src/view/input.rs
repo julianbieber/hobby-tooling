@@ -18,9 +18,7 @@ use crate::widgets::{WHEEL_LINES, is_hidden};
 /// when the main button would start a session.
 pub(super) fn card_buttons(task: &Task, starts_session: bool) -> Vec<CardButton> {
     let mut out = Vec::new();
-    if task.adopted {
-        out.extend([CardButton::Done, CardButton::Backlog]);
-    }
+    out.extend([CardButton::Done, CardButton::Backlog]);
     if task.present {
         out.push(CardButton::Terminal);
     }
@@ -228,10 +226,6 @@ impl DashView {
                 };
                 let stage = Item { task: &task }.stage();
                 return match stage {
-                    Stage::Orphan => {
-                        self.adopt(&id);
-                        None
-                    }
                     Stage::NotStarted | Stage::Removed => Some(Action::Restore(task, mode)),
                     Stage::Active | Stage::Done => Some(Action::Hcdev(task, mode)),
                 };

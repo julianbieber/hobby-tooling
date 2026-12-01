@@ -3,8 +3,7 @@
 //!
 //! A task is a notes directory carrying a `task.json`. The worktree under
 //! `~/fun_worktrees/PROJECT/TOPIC/TASK` is not consulted for existence — only for
-//! [`Task::present`]. A worktree with no `task.json` behind it is an **orphan**
-//! ([`scan_orphan_worktrees`]), carried as a `Task` with `adopted: false`.
+//! [`Task::present`], so a directory there with no `task.json` behind it is not listed.
 //!
 //! The notes repo decides rather than the worktree tree because `~/fun_worktrees` answers one
 //! question only — *is it checked out* — and is never enumerated to find out what work there
@@ -302,11 +301,6 @@ pub struct Task {
     /// Whether the worktree task directory exists on disk. `false` for a removed-but-remembered
     /// task (its metadata still lives in the notes repo; use `hwt restore` to re-create it).
     pub present: bool,
-    /// Whether the notes repo records this task at all. `false` marks an **orphan**: a worktree
-    /// on disk with no `task.json` behind it. It stays a `Task` rather than its own type so the
-    /// sort, the git-status plumbing and the card handle it unchanged; the stage and
-    /// the **Adopt** button are the only things that read this flag.
-    pub adopted: bool,
     /// Whether the task is marked done in its `task.json`.
     pub done: bool,
     /// Block from `task.json`, if present.
@@ -533,21 +527,14 @@ fn collect_tasks(
 
 /// Build the task list from the notes tree: every `notes/PROJECT/TOPIC/TASK/` carrying a
 /// `task.json`. The worktree tree is not enumerated — it only answers [`Task::present`] —
-/// so a directory under `~/fun_worktrees` with no `task.json` behind it is an orphan, not a
-/// task, and is appended by [`scan_orphan_worktrees`]. Git status is left unloaded (filled
-/// in async).
+/// so a directory under `~/fun_worktrees` with no `task.json` behind it is not a task. Git
+/// status is left unloaded (filled in async).
 ///
 /// A hobby task is a single repo, so `repos` holds exactly one entry: the task
-/// directory itself, named after its project. Keeping it a vector rather than a
-/// scalar lets the async git-status plumbing and the card rendering stay as they are.
+/// directory itself, named after its project.
 ///
-/// The result is in `(project, topic, name)` order with the orphans after the tasks —
-/// deterministic, but not display order; [`super::item::Model::items`] applies the display
-/// sort.
-///
-/// Orphans ride in this vector rather than a second field on the model so that every consumer —
-/// the sort, the async git-status fetches, the card — treats them as tasks with
-/// nothing special done for them. `adopted` is the only thing that tells them apart.
+/// The result is in `(project, topic, name)` order — deterministic, but not display order;
+/// [`super::item::Model::items`] applies the display sort.
 pub fn scan_tasks(roots: &Roots) -> Vec<Task> {
     let mut by_group: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     collect_tasks(
@@ -565,13 +552,12 @@ pub fn scan_tasks(roots: &Roots) -> Vec<Task> {
                 name: task_name,
             };
             let meta = read_meta(roots, &id);
-            let mut task = build_task(roots, id, true, meta.done, meta.blocked);
+            let mut task = build_task(roots, id, meta.done, meta.blocked);
             task.backlog = meta.backlog;
             tasks.push(task);
         }
     }
     mark_unstarted(&roots.projects, &mut tasks);
-    tasks.extend(scan_orphan_worktrees(roots));
     name_sessions(&mut tasks);
     tasks
 }
@@ -684,33 +670,7 @@ fn parse_branch_refs(refs: &str) -> HashSet<String> {
         .collect()
 }
 
-/// Every worktree under `~/fun_worktrees/PROJECT/TOPIC/TASK` with no `task.json` in the
-/// notes repo, as a `Task` with `adopted: false`. In `(project, topic, name)` order.
-///
-/// The scan surfaces orphans rather than adopting them, because a scan never writes: adopting is
-/// a click on the card, so nothing enters the notes repo without having been asked for.
-pub fn scan_orphan_worktrees(roots: &Roots) -> Vec<Task> {
-    let mut by_group: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
-    collect_tasks(&roots.worktrees, |_| true, &mut by_group);
-
-    let mut orphans = Vec::new();
-    for ((project_name, topic_name), task_names) in by_group {
-        for task_name in task_names {
-            let id = TaskId {
-                project: project_name.clone(),
-                topic: topic_name.clone(),
-                name: task_name,
-            };
-            if meta_path(roots, &id).exists() {
-                continue;
-            }
-            orphans.push(build_task(roots, id, false, false, None));
-        }
-    }
-    orphans
-}
-
-fn build_task(roots: &Roots, id: TaskId, adopted: bool, done: bool, block: Option<Block>) -> Task {
+fn build_task(roots: &Roots, id: TaskId, done: bool, block: Option<Block>) -> Task {
     let dir = roots
         .worktrees
         .join(&id.project)
@@ -738,7 +698,6 @@ fn build_task(roots: &Roots, id: TaskId, adopted: bool, done: bool, block: Optio
     Task {
         id,
         dir,
-        adopted,
         present,
         done,
         block,
@@ -1089,16 +1048,6 @@ pub fn set_backlog(roots: &Roots, id: &TaskId, backlog: bool) -> std::io::Result
     set_backlog_at(&meta_path(roots, id), backlog)
 }
 
-/// Record an orphan worktree as a task by writing the `task.json` it is missing:
-/// `{ done: false, blocked: null }`, the same bytes `hwt new` writes.
-///
-/// Writing the file here rather than shelling out to `hwt` keeps the dashboard's one write to the
-/// same fields `hwt new` produces, with no dependency on `hwt` being on `PATH` and no
-/// subprocess to fail behind a button.
-pub fn adopt(roots: &Roots, id: &TaskId) -> std::io::Result<()> {
-    write_meta_at(&meta_path(roots, id), &TaskMeta::default())
-}
-
 /// Record what a PR's state has become on a task's block, leaving the rest of `task.json` as it
 /// is. Returns the block as now recorded, or `None` when `status` says nothing about the state,
 /// or the task no longer waits on `url`, or the recorded state already matches.
@@ -1161,7 +1110,6 @@ mod tests {
                 topic: "t".into(),
                 name: "pr-block".into(),
             },
-            true,
             false,
             Some(Block {
                 pr: Some("u".into()),
@@ -1391,42 +1339,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("{project}/{name} scanned"))
         };
 
-        assert_eq!(tasks.len(), 4, "three tasks and one orphan");
+        assert_eq!(tasks.len(), 3, "only the notes tasks");
         assert!(
             !tasks.iter().any(|t| t.id.name == "just-notes"),
             "a notes dir without task.json is not a task"
         );
-
-        let orphan = find("projA", "orphan-task");
-        assert!(!orphan.adopted);
-        assert!(orphan.present);
-        assert!(!orphan.done);
-        assert_eq!(
-            tasks.last().map(|t| t.id.name.as_str()),
-            Some("orphan-task"),
-            "orphans are appended after the notes tasks"
-        );
         assert!(
-            tasks.iter().take(3).all(|t| t.adopted),
-            "every notes-sourced task is adopted"
-        );
-
-        adopt(&roots, &orphan.id).unwrap();
-        let rescanned = scan_tasks(&roots);
-        assert_eq!(rescanned.len(), 4);
-        assert!(
-            rescanned
-                .iter()
-                .find(|t| t.id.name == "orphan-task")
-                .expect("still there")
-                .adopted,
-            "an adopted worktree is a task"
-        );
-        assert_eq!(
-            std::fs::read_to_string(notes_root.join("projA/features/orphan-task/task.json"))
-                .unwrap(),
-            "{\n  \"done\": false,\n  \"blocked\": null\n}",
-            "adopt writes exactly what hwt writes"
+            !tasks.iter().any(|t| t.id.name == "orphan-task"),
+            "a worktree without task.json is not a task"
         );
 
         let live = find("projA", "live-task");

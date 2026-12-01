@@ -41,7 +41,7 @@ under `~/fun_worktrees`, with the project first.
 **`task.json` is what makes a task exist**, not the worktree directory. `hwt` and `hdash`
 both enumerate the notes tree; `~/fun_worktrees` only answers whether a task is currently
 checked out. A worktree with no `task.json` behind it is an *orphan* — `hwt orphans` lists
-them, and `hdash` offers **Adopt**.
+them; `hdash` shows only what the notes repo records.
 
 The notes dir outlives the worktree: `hwt rm` is routine, and the notes are committed
 and shared across machines while the worktree is scratch on one disk. A record that
