@@ -353,7 +353,7 @@ def all-tasks [] {
                 ls $project_path | where type == dir | get name | each {|topic_path|
                     let topic = ($topic_path | path basename)
                     try {
-                        ls $topic_path | where type == dir | get name | each {|task_path|
+                        ls $topic_path | where type == dir | get name | where { is-git-repo $in } | each {|task_path|
                             { project: $project, topic: $topic, task: ($task_path | path basename), path: $task_path }
                         }
                     } catch { [] }
