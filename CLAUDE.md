@@ -527,11 +527,16 @@ finds the pane by the name `run`, in the tab of `$ZELLIJ_PANE_ID`, so an aspect'
 sends to its own pane.
 
 `space l` runs one command, which is a stock Helix key, so the fork needs no change:
-`hrun set <command>` writes `space l` = `:sh hrun <command>` into the worktree's
-`.helix/config.toml`, which Helix merges over the global config. The file is kept out of
-git through `info/exclude`, so the command belongs to the task and goes with its
-worktree. The fork's workspace trust pins a hash of `.helix/`, so every `hrun set` makes
-the grant stale, and `:workspace-trust` both re-grants it and reloads the config.
+`space l` is bound once to the fixed `:sh hrun` in the worktree's `.helix/config.toml`,
+which Helix merges over the global config, and bare `hrun` runs the command stored in
+`$(git rev-parse --git-path hrun-command)` — the worktree's own git dir, so the command
+belongs to the task and goes with its worktree. `hrun set <command>` writes that file,
+and writes `.helix/config.toml` (kept out of git through `info/exclude`) only when the
+binding is not already `:sh hrun`.
+
+The command is kept out of `.helix/` because the fork's workspace trust pins a hash of
+every file under it: a command stored there would make every `hrun set` stale the grant
+and need `:workspace-trust` again. So only the first binding in a worktree needs a trust.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 
