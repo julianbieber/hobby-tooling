@@ -1,19 +1,23 @@
 #!/usr/bin/env nu
-# Run a command in the `run` pane of the calling pane's zellij tab, and bind
-# Helix's `space l` to one such command for the current worktree.
+# Run a command in the `run` pane of the calling pane's zellij tab, and give
+# each worktree one such command for Helix's `space l`.
 #
 #   hrun <command>...    type <command> into the tab's `run` pane and press Enter,
 #                        as if typed there. Must be called from a pane of that tab
 #                        (Helix's `:sh` is one).
-#   hrun set <command>.. bind `space l` to `:sh hrun <command>` in the worktree's
-#                        `.helix/config.toml`, replacing the earlier command, and
-#                        keep that file out of git. Helix loads it after
-#                        `:workspace-trust`, which re-grants trust for the changed
-#                        `.helix/`.
-#   hrun show            the command `space l` runs in this worktree.
+#   hrun                 the same, with the worktree's stored command.
+#   hrun set <command>.. store <command> as the worktree's command, replacing the
+#                        earlier one, and bind `space l` to `:sh hrun` in the
+#                        worktree's `.helix/config.toml`, kept out of git. Only
+#                        the first binding needs `:workspace-trust` in Helix;
+#                        changing the command later needs nothing.
+#   hrun show            the worktree's stored command.
 #
-# The binding lives in the worktree, so each task carries its own and it goes
-# when the worktree does. Rewriting the file drops comments in it.
+# The command lives in the worktree's git dir, so each task carries its own and
+# it goes when the worktree does. Writing the binding drops comments in
+# `.helix/config.toml`.
+
+const BINDING = ":sh hrun"
 
 def die [msg: string] {
     print -e $"hrun: ($msg)"
@@ -31,10 +35,22 @@ def run-pane [] {
     $"terminal_($run.id)"
 }
 
-def worktree-config [] {
+def worktree-root [] {
     let top = (do -i { ^git rev-parse --show-toplevel } | complete)
     if $top.exit_code != 0 { die "not inside a git worktree" }
-    $top.stdout | str trim | path join ".helix" "config.toml"
+    $top.stdout | str trim
+}
+
+def command-file [] {
+    worktree-root | ignore
+    ^git rev-parse --git-path hrun-command | str trim | path expand
+}
+
+def stored-command [] {
+    let file = (command-file)
+    let command = if ($file | path exists) { open --raw $file | str trim } else { "" }
+    if $command == "" { die "space l runs nothing in this worktree — hrun set <command>" }
+    $command
 }
 
 def exclude-config [] {
@@ -49,29 +65,33 @@ def exclude-config [] {
     }
 }
 
+def bind-space-l [] {
+    let file = ("." | path join ".helix" "config.toml")
+    let config = if ($file | path exists) { open $file } else { {} }
+    if ($config | get -o keys.normal.space.l) == $BINDING { return false }
+    mkdir ($file | path dirname)
+    $config | upsert keys.normal.space.l $BINDING | to toml | save -f $file
+    exclude-config
+    true
+}
+
 def --wrapped main [...command: string] {
-    if ($command | is-empty) {
-        die "usage: hrun <command>... | hrun set <command>... | hrun show"
-    }
+    let text = if ($command | is-empty) { stored-command } else { $command | str join " " }
     let pane = (run-pane)
-    ^zellij action write-chars --pane-id $pane ($command | str join " ")
+    ^zellij action write-chars --pane-id $pane $text
     ^zellij action write --pane-id $pane 13
 }
 
 def --wrapped "main set" [...command: string] {
     if ($command | is-empty) { die "usage: hrun set <command>..." }
-    let file = (worktree-config)
-    cd ($file | path dirname | path dirname)
-    let config = if ($file | path exists) { open $file } else { {} }
-    mkdir ($file | path dirname)
-    $config | upsert keys.normal.space.l $":sh hrun ($command | str join ' ')" | to toml | save -f $file
-    exclude-config
-    print $"space l → ($command | str join ' ')   \(:workspace-trust in Helix to load it)"
+    cd (worktree-root)
+    let text = ($command | str join " ")
+    $"($text)\n" | save -f (command-file)
+    let bound = (bind-space-l)
+    let note = if $bound { "   (:workspace-trust in Helix to load the binding)" } else { "" }
+    print $"space l → ($text)($note)"
 }
 
 def "main show" [] {
-    let file = (worktree-config)
-    let bound = if ($file | path exists) { open $file | get -o keys.normal.space.l } else { null }
-    if ($bound | describe) != "string" { die "space l runs nothing in this worktree — hrun set <command>" }
-    $bound | str replace -r '^:sh hrun ' ''
+    stored-command
 }
