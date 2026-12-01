@@ -43,7 +43,6 @@ project, `Esc` empties it and lets go.
 
 | Stage | Condition | Primary button |
 | --- | --- | --- |
-| orphan | a worktree with no `task.json` in the notes repo | **Adopt** — writes the `task.json` |
 | not started | `task.json`, no worktree, and no branch of that name in the main checkout | **Start task** — `hwt restore` then `hcdev wt` |
 | active | a live worktree | **Focus** / **Attach** / **Open hcdev** |
 | removed | worktree gone, branch and notes kept | **Restore** — `hwt restore` then `hcdev wt` |
@@ -86,16 +85,13 @@ does. `~/fun_worktrees` is not enumerated: it answers `present`, and nothing els
 | an item is backlogged | `task.json` | which list mode shows it |
 | what the work *is* | `notes/P/T/TASK/issue.md` | the card's title |
 
-A worktree with no `task.json` behind it is an **orphan**: on disk, recorded nowhere. It
-gets a card at the top of the list with an **Adopt** button that writes the file, byte for
-byte what `hwt new` writes. `hwt orphans` lists the same set from the CLI.
+A worktree with no `task.json` behind it is an **orphan**, and gets no card: the list is the
+notes repo and nothing else. `hwt orphans` lists them from the CLI.
 
 `hwt` applies the identical rule (`known-tasks` reads the notes tree), so `hwt list | length`
 and the dashboard's task count agree.
 
 TODO(jb-doc): why the notes repo, and not the worktree tree, is the thing that decides
-
-TODO(jb-doc): why an orphan is surfaced for a click rather than adopted during the scan
 
 ## Order and filters
 
@@ -104,7 +100,7 @@ Rank, then most recent activity, then name:
 
 ```
 0  open task whose Claude session is idle   5  task active
-1  orphan worktree                          6  task blocked
+                                            6  task blocked
 2  task, block lifted ("ready")             7  task not started
 3  task active, PR awaiting review          8  task removed-but-remembered, or a coordinator
 4  task whose Claude session is busy        9  task done
@@ -115,15 +111,13 @@ list. **Show backlog** switches the list: off, backlogged open work is hidden; o
 backlogged items that are not done are shown. The **Backlog** button writes `backlog` into
 `task.json`, after `blocked`, in the same key order `hwt` writes.
 
-No toggle can hide an orphan; a filter chip that is on can.
-
 A **fuzzy filter** field above the project list narrows the sidebar as you type, matching a
 project's name or the name or title of any task in it, best match first, smart-case. The
 selected project always stays listed, and a project whose count is 0 is left out unless the
 field has text. The query is transient.
 
 A **chip bar** under the header narrows the list: **State** (ready, blocked, not blocked, not
-started, removed, orphan), **PR** (awaiting review), **Repos** (dirty), **Phase** (every
+started, removed), **PR** (awaiting review), **Repos** (dirty), **Phase** (every
 `/task:build` phase some task's `build-task.json` records, plus no phase),
 **Active** (today, 7 days, older) and **Session** (busy, idle, no session). Chips in one group
 are alternatives; groups combine with AND. Each chip shows how many items the list would have
@@ -166,8 +160,7 @@ ordering, the chips and the header count a task's aspects count with it — an a
 you makes the task idle.
 
 The sidebar lists the projects with a `notes/<project>/` directory — an upstream clone
-under `~/fun_repos` with no notes gets no row — plus any project an orphan worktree sits
-in. Counts ignore the project selection and session hides (a dismissal should not make a
+under `~/fun_repos` with no notes gets no row. Counts ignore the project selection and session hides (a dismissal should not make a
 project's total drop) but do honour the toggles, so a project's badge can exceed the
 number of its cards visible under "All".
 

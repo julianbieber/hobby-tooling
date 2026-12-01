@@ -229,7 +229,6 @@ mod tests {
             }],
             id,
             dir,
-            adopted: true,
             present: true,
             done: false,
             block: None,

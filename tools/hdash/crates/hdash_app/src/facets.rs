@@ -16,7 +16,6 @@ pub enum StateChip {
     NotBlocked,
     NotStarted,
     Removed,
-    Orphan,
 }
 
 /// The Active group's chips, by the notes' last activity: under a day, under a week, older. A task
@@ -99,7 +98,6 @@ impl Chip {
             Chip::State(StateChip::NotBlocked) => "not blocked".into(),
             Chip::State(StateChip::NotStarted) => "not started".into(),
             Chip::State(StateChip::Removed) => "removed".into(),
-            Chip::State(StateChip::Orphan) => "orphan".into(),
             Chip::AwaitingReview => "awaiting review".into(),
             Chip::Dirty => "dirty".into(),
             Chip::Phase(Some(p)) => p.clone(),
@@ -121,7 +119,6 @@ impl Chip {
                 StateChip::NotBlocked,
                 StateChip::NotStarted,
                 StateChip::Removed,
-                StateChip::Orphan,
             ]
             .into_iter()
             .map(Chip::State)
@@ -202,9 +199,6 @@ pub fn facts(item: &Item<'_>, session: Option<SessionState>, now: SystemTime) ->
         }
         Stage::Removed => {
             chips.insert(Chip::State(StateChip::Removed));
-        }
-        Stage::Orphan => {
-            chips.insert(Chip::State(StateChip::Orphan));
         }
         _ => {}
     }
@@ -308,7 +302,6 @@ mod tests {
             }],
             id,
             dir,
-            adopted: true,
             present: true,
             done: false,
             block: None,
@@ -339,9 +332,6 @@ mod tests {
 
     #[test]
     fn state_chips_follow_stage_and_block() {
-        let mut orphan = task("o");
-        orphan.adopted = false;
-        assert!(of(&orphan, None).matches(&Chip::State(StateChip::Orphan)));
         let mut unstarted = task("u");
         unstarted.present = false;
         unstarted.has_branch = false;

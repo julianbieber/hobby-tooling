@@ -17,7 +17,6 @@ use crate::session::Session;
 use crate::testkit::{find, row, screen};
 use crate::widgets::{ACCENT, SIDEBAR_COLS};
 
-/// A present, adopted task named `name` in project `wusel`, topic `alpha`, with nothing loaded.
 pub(crate) fn task(name: &str) -> Task {
     let id = TaskId {
         project: "wusel".into(),
@@ -32,7 +31,6 @@ pub(crate) fn task(name: &str) -> Task {
         }],
         id,
         dir,
-        adopted: true,
         present: true,
         done: false,
         block: None,
@@ -266,14 +264,11 @@ fn too_small_draws_no_controls() {
 
 #[test]
 fn the_primary_button_follows_the_stage() {
-    let mut orphan = task("stray");
-    orphan.adopted = false;
     let mut fresh = task("fresh");
     fresh.present = false;
     fresh.has_branch = false;
-    let mut view = view(vec![orphan, fresh.clone()]);
+    let mut view = view(vec![fresh.clone()]);
     let buf = frame(&mut view);
-    find(&buf, "[Adopt]", Some("stray"), 0);
     let start = find(&buf, "[Start task]", Some("fresh"), 0);
     assert_eq!(
         click(&mut view, start),
