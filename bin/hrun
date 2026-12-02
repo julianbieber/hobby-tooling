@@ -18,10 +18,20 @@
 # `.helix/config.toml`.
 
 const BINDING = ":sh hrun"
+const SELF = path self
 
 def die [msg: string] {
     print -e $"hrun: ($msg)"
     exit 1
+}
+
+def usage [] {
+    let header = (open --raw $SELF | lines | skip 1 | take while { $in starts-with "#" })
+    print ($header | each { str replace -r '^# ?' '' } | str join "\n")
+}
+
+def is-help [command: list<string>] {
+    ($command | get -o 0) in ["--help" "-h"]
 }
 
 def run-pane [] {
@@ -76,6 +86,7 @@ def bind-space-l [] {
 }
 
 def --wrapped main [...command: string] {
+    if (is-help $command) { usage; return }
     let text = if ($command | is-empty) { stored-command } else { $command | str join " " }
     let pane = (run-pane)
     ^zellij action write-chars --pane-id $pane $text
@@ -83,6 +94,7 @@ def --wrapped main [...command: string] {
 }
 
 def --wrapped "main set" [...command: string] {
+    if (is-help $command) { usage; return }
     if ($command | is-empty) { die "usage: hrun set <command>..." }
     cd (worktree-root)
     let text = ($command | str join " ")
