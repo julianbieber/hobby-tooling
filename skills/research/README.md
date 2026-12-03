@@ -67,7 +67,7 @@ verdict  <the answer>
 how      1. <step> [k]
          2. <step>
             <more of the step> [unsourced]
-snippet  <code copied verbatim from a fetched source>
+snippet  <code showing the how steps, copied from a source or composed>
          ↳ <link>#L<a>-L<b> [k]
 breaks   "<a caveat, the source's own words>"
          — <url> [k]
@@ -224,8 +224,9 @@ of any length, `\n` starting a continuation line. `see` is optional on every sha
 one renders `[unsourced]`), and **required** on every `breaks` item and on a
 copied snippet.
 
-A snippet the source gives only in prose — a `Cargo.toml` entry, a feature list —
-is written by hand and marked composed; it is not checked, and `src` is optional:
+A snippet shows the approach the `how` steps describe. When no source has code in
+that form, it is written by hand and marked composed; it is not checked, and `src`
+is optional:
 
 ```json
 "snippet": {"code": "[dependencies]\nbevy_rand = { version = \"0.16\", features = [\"wyrand\"] }",
