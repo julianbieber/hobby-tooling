@@ -24,21 +24,32 @@ attaches in the current terminal.
 
 ## The screen
 
-The card list (newest first, or best match while searching) on the left; the selected
-card, the cards related to it, and the cards linking to it on the right.
+The cards on the left, newest first or best match while searching — as one list, or as a
+tree grouped by task (project → topic → task), by crate, or by tag, a card with several
+tags under each of them. Groups start folded and show how many cards they hold. On the
+right, a short preview of the selected card, the cards related to it, and the cards linking
+to it. The list follows the notes by itself: a card written or changed elsewhere appears
+within a couple of seconds.
+
+Moving is on `ü` `ä` `ö` `#`, the arrow cluster of a German keyboard; the arrow keys do the
+same.
 
 | key | does |
 | --- | --- |
+| `ü` / `ä` | move up / down |
+| `ö` | fold the group, or go to the enclosing one |
+| `#` | unfold the group |
+| `v` | cycle the grouping: flat, task, crate, tag |
 | `/` | search as you type — question, card text, identifiers, URLs, tags, as prefixes |
 | `t` | pick tags to filter by; a card must carry every one picked |
 | `s` | cycle the shape filter: card, matrix, figure, all |
-| `d` | date range `FROM..TO`, either side empty, a side may be a prefix (`2026-10`) |
+| `d` | date range `FROM..TO`, either side empty; a side is a date, a prefix (`2026-10`), or days or weeks ago (`3d`, `2w`); `3d` alone is the last three days |
 | `c` | clear every filter |
 | `a` / `x` | add / remove tags on the selected card, `tab` completing from the tags in use |
-| `tab` | move to the related list, then the linked-from list; `l` there selects that card in the main list |
-| `enter` | open the card in hx |
-| `J` / `K` | scroll the card |
-| `R` | re-read the index |
+| `tab` | move to the related list, then the linked-from list; `#` there selects that card in the main list, `ö` goes back |
+| `enter` | open the card in hx, or fold / unfold a group |
+| `Ä` / `Ü` | scroll the preview down / up |
+| `R` | re-read the index now |
 
 **Related** means sharing a cited source, a tag, a crate, or the task, ranked in that
 order; each row says which. **Linked from** lists the cards whose `see` or inline
