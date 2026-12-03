@@ -33,6 +33,7 @@ await_holding_lock = "deny"
 
 [dependencies]
 hresearch = { path = "../hresearch" }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }

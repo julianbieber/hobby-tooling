@@ -342,6 +342,7 @@ name = "hlib"
 version = "0.1.0"
 dependencies = [
  "hresearch",
+ "jiff",
  "ratatui",
  "serde_json",
  "tracing",
