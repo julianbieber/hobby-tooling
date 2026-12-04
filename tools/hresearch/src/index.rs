@@ -2,6 +2,7 @@
 //! from the notes tree and brought up to date whenever it is opened, so it never has to
 //! be rebuilt by hand and deleting it is always safe.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -18,11 +19,12 @@ use crate::marks;
 
 /// The `PRAGMA user_version` naming the table layout. An index of any other version is
 /// rebuilt on open.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 pub const UNPINNED: &str = "unpinned";
 
 const TABLES: [&str; 7] = ["cards", "crates", "tags", "urls", "idents", "links", "docs"];
+const TRIGRAM: usize = 3;
 const CARD_FILES: [&str; 5] = [
     "question.txt",
     "card.json",
@@ -75,9 +77,11 @@ impl Card {
     }
 }
 
-/// Empty fields select everything. `terms` match as ANDed word prefixes; `from` and `to`
-/// are inclusive bounds on a card's `YYYY-MM-DD` date; `krate` is `<name>` or
-/// `<name>@<version>`.
+/// Empty fields select everything. A card has to hold every word of `terms`, in its own
+/// text or in the text of a source it cites; a word of three letters or more matches
+/// anywhere inside a word, a shorter one only at the start of a word of the card's own
+/// text. `from` and `to` are inclusive bounds on a card's `YYYY-MM-DD` date; `krate` is
+/// `<name>` or `<name>@<version>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {
     pub terms: String,
@@ -161,11 +165,37 @@ pub struct Stale {
     pub locked: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum MatchedIn {
+    WordStartsOfCard,
+    Card,
+    Sources,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rank {
+    matched_in: MatchedIn,
+    bm25: f64,
+}
+
+impl Rank {
+    const UNSEARCHED: Self = Self {
+        matched_in: MatchedIn::WordStartsOfCard,
+        bm25: 0.0,
+    };
+
+    fn best_first(&self, other: &Self) -> Ordering {
+        self.matched_in
+            .cmp(&other.matched_in)
+            .then(self.bm25.total_cmp(&other.bm25))
+    }
+}
+
 struct Row {
     card: Card,
     idents: String,
     urls: String,
-    score: f64,
+    rank: Rank,
 }
 
 pub struct Index {
@@ -219,8 +249,9 @@ impl Index {
         Ok(())
     }
 
-    /// The unretracted cards the filter selects: by search rank when it has terms,
-    /// else newest first.
+    /// The unretracted cards the filter selects, newest first. With terms, the cards
+    /// matching in their own text come before those matching only through a source, each
+    /// by search rank.
     pub fn cards(&self, filter: &Filter) -> Result<Vec<Card>, Error> {
         Ok(self.rows(filter)?.into_iter().map(|r| r.card).collect())
     }
@@ -228,13 +259,11 @@ impl Index {
     fn rows(&self, filter: &Filter) -> Result<Vec<Row>, Error> {
         let mut wheres = vec!["c.retracted IS NULL".to_string()];
         let mut params: Vec<Value> = Vec::new();
-        let query = fts_query(&filter.terms);
-        let (score, order) = if query.is_empty() {
-            ("0.0", "c.date DESC, c.stem DESC")
+        let words = search_words(&filter.terms);
+        let ranks = if words.is_empty() {
+            None
         } else {
-            wheres.push("docs MATCH ?".into());
-            params.push(Value::Text(query));
-            ("bm25(docs)", "bm25(docs), c.date DESC")
+            Some(self.ranks(&words)?)
         };
         for tag in &filter.tags {
             wheres.push("EXISTS (SELECT 1 FROM tags g WHERE g.dir = c.dir AND g.tag = ?)".into());
@@ -271,19 +300,67 @@ impl Index {
             "SELECT c.dir, c.path, c.project, c.topic, c.task, c.date, c.shape, c.question, \
              c.primary_crate, c.primary_version, \
              (SELECT group_concat(tag, ' ') FROM (SELECT tag FROM tags g WHERE g.dir = c.dir ORDER BY tag)), \
-             docs.idents, docs.urls, {score} \
-             FROM docs JOIN cards c ON c.dir = docs.dir WHERE {} ORDER BY {order}",
+             docs.idents, docs.urls, docs.rowid \
+             FROM docs JOIN cards c ON c.dir = docs.dir WHERE {} \
+             ORDER BY c.date DESC, c.stem DESC",
             wheres.join(" AND ")
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(params), |r| {
-            Ok(Row {
+        let selected = stmt.query_map(params_from_iter(params), |r| {
+            let id: i64 = r.get(13)?;
+            let rank = match &ranks {
+                Some(ranks) => ranks.get(&id).copied(),
+                None => Some(Rank::UNSEARCHED),
+            };
+            let Some(rank) = rank else {
+                return Ok(None);
+            };
+            Ok(Some(Row {
                 card: card_from_row(r)?,
                 idents: r.get(11)?,
                 urls: r.get(12)?,
-                score: r.get(13)?,
-            })
+                rank,
+            }))
         })?;
+        let mut rows: Vec<Row> = selected
+            .filter_map(Result::transpose)
+            .collect::<rusqlite::Result<_>>()?;
+        rows.sort_by(|a, b| a.rank.best_first(&b.rank));
+        Ok(rows)
+    }
+
+    fn ranks(&self, words: &[String]) -> Result<HashMap<i64, Rank>, Error> {
+        let (long, short): (Vec<&String>, Vec<&String>) =
+            words.iter().partition(|w| w.chars().count() >= TRIGRAM);
+        let mut ranks = HashMap::new();
+        if !long.is_empty() {
+            let anywhere = all_of(&long, "");
+            let in_card = format!("card : ({anywhere})");
+            for (query, matched_in) in
+                [(&anywhere, MatchedIn::Sources), (&in_card, MatchedIn::Card)]
+            {
+                for (id, bm25) in self.matches("fulltext", query)? {
+                    ranks.insert(id, Rank { matched_in, bm25 });
+                }
+            }
+            if !short.is_empty() {
+                let with_short = self.matches("docs", &all_of(&short, "*"))?;
+                ranks.retain(|id, _| with_short.contains_key(id));
+            }
+        }
+        let every: Vec<&String> = words.iter().collect();
+        for (id, bm25) in self.matches("docs", &all_of(&every, "*"))? {
+            let matched_in = MatchedIn::WordStartsOfCard;
+            ranks.insert(id, Rank { matched_in, bm25 });
+        }
+        Ok(ranks)
+    }
+
+    fn matches(&self, table: &str, query: &str) -> Result<HashMap<i64, f64>, Error> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT rowid, bm25({table}) FROM {table} WHERE {table} MATCH ?1"
+        ))?;
+        let rows = stmt.query_map(params![query], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -430,7 +507,7 @@ impl Index {
                     None => 0,
                 };
                 let key = (
-                    r.score,
+                    r.rank,
                     tag != "current",
                     r.card.project.as_str() != this_project.as_deref().unwrap_or("\0"),
                 );
@@ -447,7 +524,7 @@ impl Index {
             }
         }
         ranked
-            .sort_by(|(a, _), (b, _)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+            .sort_by(|(a, _), (b, _)| a.0.best_first(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
         Ok(ranked.into_iter().take(200).map(|(_, s)| s).collect())
     }
 
@@ -504,6 +581,7 @@ fn create_schema(conn: &mut Connection) -> Result<(), Error> {
     for table in TABLES {
         tx.execute(&format!("DROP TABLE IF EXISTS {table}"), [])?;
     }
+    tx.execute("DROP TABLE IF EXISTS fulltext", [])?;
     tx.execute(
         "CREATE TABLE cards (dir TEXT PRIMARY KEY, mtime REAL, project TEXT, topic TEXT, task TEXT, \
          stem TEXT, date TEXT, shape TEXT, question TEXT, path TEXT, primary_crate TEXT, \
@@ -528,6 +606,11 @@ fn create_schema(conn: &mut Connection) -> Result<(), Error> {
     tx.execute(
         "CREATE VIRTUAL TABLE docs USING fts5(dir UNINDEXED, question, body, idents, urls, tags, \
          tokenize=\"unicode61 tokenchars '_'\")",
+        [],
+    )?;
+    tx.execute(
+        "CREATE VIRTUAL TABLE fulltext USING fts5(card, sources, content='', \
+         contentless_delete=1, tokenize='trigram')",
         [],
     )?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -611,6 +694,10 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
 }
 
 fn delete_card(tx: &Transaction<'_>, key: &str) -> Result<(), Error> {
+    tx.execute(
+        "DELETE FROM fulltext WHERE rowid IN (SELECT rowid FROM docs WHERE dir = ?1)",
+        params![key],
+    )?;
     for table in TABLES {
         tx.execute(&format!("DELETE FROM {table} WHERE dir = ?1"), params![key])?;
     }
@@ -639,9 +726,10 @@ fn index_card(
     let card = read_json(&dir.join("card.json"))
         .filter(serde_json::Value::is_object)
         .unwrap_or_default();
-    let urls: Vec<String> = read_json(&dir.join("sources.json"))
+    let sources = read_json(&dir.join("sources.json"))
         .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let urls: Vec<String> = sources
         .iter()
         .filter_map(|s| s.get("url")?.as_str().map(String::from))
         .collect();
@@ -702,18 +790,32 @@ fn index_card(
     for target in card::json_links(&card) {
         tx.execute("INSERT INTO links VALUES (?1,?2)", params![key, target])?;
     }
+    let (idents, urls, tags) = (idents.join(" "), urls.join(" "), tags.join(" "));
     tx.execute(
         "INSERT INTO docs VALUES (?1,?2,?3,?4,?5,?6)",
+        params![key, question, body, idents, urls, tags],
+    )?;
+    let card_text = [question, body, idents, urls, tags].join("\n");
+    tx.execute(
+        "INSERT INTO fulltext (rowid, card, sources) VALUES (?1,?2,?3)",
         params![
-            key,
-            question,
-            body,
-            idents.join(" "),
-            urls.join(" "),
-            tags.join(" ")
+            tx.last_insert_rowid(),
+            card_text,
+            source_texts(dir, &sources)
         ],
     )?;
     Ok(())
+}
+
+fn source_texts(dir: &Path, sources: &[serde_json::Value]) -> String {
+    sources
+        .iter()
+        .filter_map(|s| s.get("id")?.as_i64())
+        .filter_map(|id| std::fs::read(dir.join(format!("{id}.txt"))).ok())
+        .filter(|bytes| !bytes.contains(&0))
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn card_strings(value: &serde_json::Value, out: &mut Vec<String>) {
@@ -786,12 +888,18 @@ fn ident_line(lines: &[String], ident: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn fts_query(terms: &str) -> String {
+fn search_words(terms: &str) -> Vec<String> {
     terms
         .split_whitespace()
         .map(|w| w.replace('"', ""))
         .filter(|w| !w.is_empty())
-        .map(|w| format!("\"{w}\"*"))
+        .collect()
+}
+
+fn all_of(words: &[&String], suffix: &str) -> String {
+    words
+        .iter()
+        .map(|w| format!("\"{w}\"{suffix}"))
         .collect::<Vec<_>>()
         .join(" AND ")
 }

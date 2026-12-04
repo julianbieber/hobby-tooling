@@ -40,7 +40,7 @@ same.
 | `ö` | fold the group, or go to the enclosing one |
 | `#` | unfold the group |
 | `v` | cycle the grouping: flat, task, crate, tag |
-| `/` | search as you type — question, card text, identifiers, URLs, tags, as prefixes |
+| `/` | search as you type — the card and the text of its sources, anywhere in a word; cards matching in their own text come first |
 | `t` | pick tags to filter by; a card must carry every one picked |
 | `s` | cycle the shape filter: card, matrix, figure, all |
 | `d` | date range `FROM..TO`, either side empty; a side is a date, a prefix (`2026-10`), or days or weeks ago (`3d`, `2w`); `3d` alone is the last three days |
