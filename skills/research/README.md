@@ -133,15 +133,22 @@ rendered `.hresearch`; an unanswered question is not indexed.
 Indexed per card: the question, every string in `card.json` (verdict, steps,
 snippet, quotes, matrix cells, figure lines, caption), Rust identifiers from
 docs.rs item URLs (`struct.TilemapChunk.html`) and CamelCase names in that text,
-every URL in `sources.json`, its tags, and project/topic/task. Terms match as
-prefixes and are ANDed: `tile` finds `tilemap`.
+every URL in `sources.json`, its tags, and project/topic/task, plus the stored text
+of every source it cites. A source stored as binary (a PDF) is not searched.
+
+Terms are ANDed, and each may match in the card's own text or in a source's. A term
+of three letters or more matches anywhere in a word: `margin` finds
+`CollisionMargin`. A shorter one matches only at the start of a word of the card's
+own text. Cards matching in their own text come first, those matching through a
+source after them.
 
 **The schema has one definition**, the `hresearch` lib's `index` module, and
 every reader — the CLI, `hlib` and `hobby-research-lsp` — goes through it rather
-than through the file. `PRAGMA user_version` (`SCHEMA_VERSION`, 4) names the
+than through the file. `PRAGMA user_version` (`SCHEMA_VERSION`, 5) names the
 layout: `cards`, `crates(dir, crate, version)`, `tags(dir, tag)`,
-`urls(dir, url)`, `idents(dir, ident)`, `links(dir, target)` and the FTS5 table
-`docs(dir, question, body, idents, urls, tags)`. A change to any of them bumps the version; an index
+`urls(dir, url)`, `idents(dir, ident)`, `links(dir, target)` and the FTS5 tables
+`docs(dir, question, body, idents, urls, tags)` and `fulltext(card, sources)`, whose
+rowids are those of `docs`. A change to any of them bumps the version; an index
 of any other version is rebuilt on open.
 
 **Tags** are free-form, `[a-z0-9-]+`, kept sorted and deduplicated in

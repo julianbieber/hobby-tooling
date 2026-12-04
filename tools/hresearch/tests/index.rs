@@ -210,6 +210,84 @@ fn search_terms_match_question_and_tags_by_prefix() {
     );
 }
 
+fn source_text(f: &Fixture, task: &str, stem: &str, text: &str) {
+    fs::write(Path::new(&f.dir(task, stem)).join("1.txt"), text).unwrap();
+}
+
+fn search(index: &Index, terms: &str) -> Vec<String> {
+    let filter = Filter {
+        terms: terms.into(),
+        ..Filter::default()
+    };
+    let cards = index.cards(&filter).unwrap();
+    stems(&cards).into_iter().map(String::from).collect()
+}
+
+#[test]
+fn search_finds_a_card_by_the_text_of_its_source() {
+    let f = fixture("source-text");
+    source_text(
+        &f,
+        "p1/t/k",
+        "2026-10-05-tile-texture",
+        "margin: UiRect::top(px(5))",
+    );
+    let index = f.open();
+    assert_eq!(search(&index, "uirect"), ["2026-10-05-tile-texture"]);
+    assert_eq!(
+        search(&index, "texture margin"),
+        ["2026-10-05-tile-texture"]
+    );
+    assert!(search(&index, "gravity margin").is_empty());
+}
+
+#[test]
+fn search_matches_inside_a_word() {
+    let f = fixture("inside-word");
+    assert_eq!(search(&f.open(), "ravit"), ["2026-11-01-gravity"]);
+}
+
+#[test]
+fn a_word_under_three_letters_matches_at_the_start_of_a_word() {
+    let f = fixture("short-word");
+    let index = f.open();
+    assert!(search(&index, "av").contains(&"2026-11-01-gravity".to_string()));
+    assert!(search(&index, "ty").is_empty());
+    assert_eq!(search(&index, "ravit of"), ["2026-11-01-gravity"]);
+    assert!(search(&index, "ravit zz").is_empty());
+}
+
+#[test]
+fn cards_matching_in_their_own_text_come_before_source_matches() {
+    let f = fixture("match-order");
+    source_text(
+        &f,
+        "p2/t2/k2",
+        "2026-11-01-gravity",
+        &"texture ".repeat(500),
+    );
+    assert_eq!(
+        search(&f.open(), "texture"),
+        ["2026-10-05-tile-texture", "2026-11-01-gravity"]
+    );
+}
+
+#[test]
+fn a_binary_source_is_not_searched() {
+    let f = fixture("binary-source");
+    source_text(&f, "p2/t2/k2", "2026-11-01-gravity", "%PDF-1.5 \0 quokka");
+    assert!(search(&f.open(), "quokka").is_empty());
+}
+
+#[test]
+fn a_removed_card_is_not_found_by_its_source_text() {
+    let f = fixture("removed-source");
+    source_text(&f, "p2/t2/k2", "2026-11-01-gravity", "quokka");
+    assert_eq!(search(&f.open(), "quokka"), ["2026-11-01-gravity"]);
+    fs::remove_dir_all(f.dir("p2/t2/k2", "2026-11-01-gravity")).unwrap();
+    assert!(search(&f.open(), "quokka").is_empty());
+}
+
 #[test]
 fn tag_vocabulary_counts_unretracted_cards() {
     let f = fixture("vocab");
