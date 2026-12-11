@@ -83,9 +83,9 @@ single token, except `pr`, which is a URL.
 
 `base` and `head` are commit ids (7–40 hex digits), except that `head` may be
 `worktree`: the change is not committed yet, and its head side is the checkout's
-files on disk, tracked and untracked alike. That is the normal case for a delta
-`/task:build` derives before GATE 2, and it keeps resolving after the commits
-land, because the tree then equals `HEAD`. A missing required key is
+files on disk, tracked and untracked alike. A delta of an uncommitted change
+needs it, and it keeps resolving after the commits land, because the tree then
+equals `HEAD`. A missing required key is
 `missing-header-key`, and an unknown key is `unknown-header-key`. Both are
 errors.
 

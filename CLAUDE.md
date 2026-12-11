@@ -355,7 +355,7 @@ the reserved `coordinator` topic are gone
 `## intent`, `## removal-scope`, `## drop-hcoord`). The aspect queue had been
 built on the unattended mode, and that was never what it was for: the intent was
 only to change when the questions are asked and when the implementation starts.
-Every task and every aspect is worked through `/task:build`, GATE C and GATE 2
+Every task and every aspect is worked through `/task:build`, FRAME and LAND
 included.
 
 What `hcoord` still did for the gated pipeline — waiting for a PR's checks,
@@ -367,6 +367,26 @@ its checks are green (`## self-merge-permission`).
 
 The coordinator notes dirs that exist stay as done tasks under the topic
 `coordinator`; nothing reads their `tasks.json` any more.
+
+### Two sittings, and a component model only I write
+
+`/task:build` takes my attention twice per task (or code aspect): **FRAME**
+before any code, and **LAND** on a draft PR whose CI is already green.
+Implement and verify between them do not stop; a design choice is recorded in
+`decisions` and put to me at LAND. It is the work flow's rewrite, copied whole
+(`notes/hobby-tooling/llm_workflow/understanding/business-context.md`,
+`## copy-work-approach`, `## rewrite-scope`).
+
+FRAME opens with my **component model**: `notes/<project>/models/<component>.md`
+in the notes repo, a concept rather than a directory, describing the default
+branch only. A task picks 3–5 slots of it into `model-<component>.md` in its
+notes dir; I write what each does now from memory, it is checked against the
+code, I predict what each will do after the change, LAND compares that with the
+code, and on merge my lines are folded back verbatim. The models live in the
+notes because a repo I do not own cannot hold them, and because a task branch
+still open must not change what main is said to do (`## storage-constraints`).
+`notes/<project>/models/` holds no `task.json`, so `hwt` and `hdash` never list
+it as a topic.
 
 ## An aspect is a part of a task, worked in a tab; a task is work for later
 
@@ -419,7 +439,7 @@ base.
 **Code aspects worked now ask first, then implement in turn.** Decided in
 `notes/hobby-tooling/llm_workflow/drop_auto_mode/business-context.md`: every
 tab opens at once — from GATE S, or `/task:build queue` over aspects added one
-by one — asks its GATE C questions and writes its plan, then waits in
+by one — runs FRAME and writes its plan, then waits in
 `await-turn` (`## questions-first`). The task's session waits for the running
 aspect's `aspect.json` to reach `done`, sets the next one `running` in
 `queue.json` and messages its session (`## queue-driver`); that aspect rebases
@@ -655,9 +675,9 @@ a changed system or a changed ECS shape read as one; type-checking access was
 what a hand-maintained spec needed, and a delta derived from the diff does not.
 
 **`head: worktree` is the second divergence** (`## delta-head-worktree`).
-`/task:build` derives the delta before anything is committed —
-the commits are made after the last gate — and work's v2 resolves every link
-against a `head` commit, so the delta of an uncommitted change could not lint.
+A delta may be derived before anything is committed, and work's v2 resolves
+every link against a `head` commit, so the delta of an uncommitted change could
+not lint.
 With `head: worktree` the head side is the files on disk, untracked ones
 included, and the delta keeps resolving after the commits land.
 
@@ -929,7 +949,7 @@ public element's comment when it tells the caller something the names and types
 do not. Nothing else** — no body comment, no comment on a private element or a
 test. Every comment has to read correctly to someone who never saw the
 conversation or the diff. `/comment-pass` enforces it, over a branch diff or a
-path, as the `comments` phase of `/task:build`.
+path, in the `verify` phase of `/task:build`.
 
 **What I want a comment for** is recorded in
 `notes/hobby-tooling/skills/review_too_strict/business-context.md`
