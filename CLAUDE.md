@@ -1090,8 +1090,8 @@ upstream one was deleted with the rest of the stack, so a disclosure rule would
 have had nothing to key on.
 
 The PR carries the argument for the whole change; the commit bodies carry the
-per-decision record. Merges here are merge commits rather than squashes, so both
-persist, and restating one in the other is the failure mode to avoid.
+per-decision record. Merges here are rebase merges rather than squashes, so
+every commit body lands on the default branch and both persist, and restating one in the other is the failure mode to avoid.
 
 PR bodies were also an attribution leak path — #14's body ends with a
 `Claude-Session:` URL — so the ban is stated there specifically and not only for
