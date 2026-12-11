@@ -109,6 +109,17 @@ on a second machine. The notes dir is committed and shared; the worktree is scra
 Enumerating the worktree tree would also answer a different question than the one asked:
 it lists what is on this disk, not what work there is.
 
+### Done means merged, or dropped
+
+A task is done only once none of its PRs is open and at least one has merged — those
+in `prs.json` and its aspects' `pr` — or once it is dropped. `hwt done` reads the
+states live from `gh` and refuses otherwise; `-f` skips that check and the aspect
+check. `hwt done --dropped` records a task that will not be done as `"dropped": true`
+beside `"done": true`, so every reader that hides done work hides it too, and hdash
+badges it `dropped`. `/task:build` waits in `journal` for its PR to merge, in a task
+as in an aspect, and stops on a closed one; it never runs `hwt done` itself. PR state
+is never stored in `prs.json`.
+
 ### `backlog` parks a task by choice
 
 A backlogged task is parked by choice — unlike `blocked`, nothing external is awaited —
