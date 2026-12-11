@@ -181,13 +181,14 @@ represents the implemented change, never a plan.
    next-round derivation (my answers are on disk, the plan is not — a round
    may still be owed); uncommitted code changes
    or commits ahead of the default branch → `implement`; an open PR for the
-   branch → `done`.
+   branch → `ci`; a merged or closed one → `journal`, whose wait reads which.
 
    **`phase: handed-off` is terminal.** This task's work lives in its aspects
    now. Run `hwt aspect list`, and print each aspect's state, live PR state and
    outcome, its `open_items` with no `issue`, and `hwt aspect start <name>`
    beside each still `open`. Then run `hwt done`: it refuses while an aspect is
-   unfinished, which only means the task is still waiting, and it needs no
+   unfinished or no aspect's PR has merged, which only means the task is still
+   waiting, and it needs no
    confirmation from me because the aspects are the whole of this task. End the
    turn. Do not plan, implement, or open a PR here — this task owns no code.
 
@@ -914,21 +915,24 @@ it in `evidence`. A refusal is step 4.
 
 ## Phase `journal`
 
-**In an aspect**, wait for the merge first, with a background Bash call
+**A task is done only once its PR has merged**, so wait for the merge first —
+in a task and in an aspect alike — with a background Bash call
 (`run_in_background: true`):
 `until [ "$(gh pr view <pr url> --json state -q .state)" != OPEN ]; do sleep 30; done; gh pr view <pr url> --json state -q .state`.
 Set `waiting_on` to `merge <pr url>` and end the turn; its exit resumes this
 session, and a respawned tab starts the same wait. `MERGED` → clear
 `waiting_on` and go on. `CLOSED` → print it and stop, `waiting_on` kept: the
-next step is mine. An aspect's done-when was read at GATE 2, so the merge is
-what is left.
+next step is mine. The done-when was read at GATE 2, so the merge is what is
+left. A change pushed to the default branch on my word has no PR to wait for.
 
 Run `journal:write` — goal, what changed, evidence, open items.
 
 **In an aspect**, run `/task:aspect finish`: it records the outcome and open items
 in `aspect.json` and tells the task.
 
-Set `phase: done`.
+Set `phase: done`. Marking the task itself done is mine, not this phase's:
+`hwt done` refuses while a PR of the task is open or none has merged, and
+`hwt done --dropped` records one that will not be done.
 Print a one-line wrap-up: task, PR link if any, anything still open. End.
 
 ______________________________________________________________________

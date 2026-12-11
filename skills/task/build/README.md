@@ -231,7 +231,7 @@ gate used to print every level at once. On trial for the next few tasks
 | `await-review` | nothing — I read the summary | `continue` |
 | `pr` | commits the approved messages, pushes the task branch, opens the PR | falls through |
 | `ci` | `gh pr checks --watch` on the PR, repairing a red check on the diff's own for at most three rounds; merges only on my word | falls through, or stops when blocked |
-| `journal` | `journal:write` | `done` |
+| `journal` | waits for the PR to merge, then `journal:write`; a closed PR stops it | `done`, or stops |
 
 State lives in `build-task.json` in the task's notes dir, beside the plan and
 the `.hmml` delta. An old record at `await-hmml-review` or `revise` resumes at
