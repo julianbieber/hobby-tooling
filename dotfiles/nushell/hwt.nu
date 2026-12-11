@@ -1262,8 +1262,9 @@ export def "hwt forget" [
 # Mark a task done (defaults to the task containing the current directory).
 # Refuses while any of its aspects is unfinished — not `reported`, `done` or
 # `closed` — and unless its pull requests, those in `prs.json` and its aspects'
-# `pr`, have settled: none still open, at least one merged. Their state is read
-# live from `gh`, so a state it cannot read refuses too. `--force` skips both
+# `pr`, have settled: none still open, at least one merged. A task with no pull
+# request at all passes when it has aspects and every one is finished. Their
+# state is read live from `gh`, so a state it cannot read refuses too. `--force` skips both
 # checks. `--dropped` records that the task will not be done, skips both checks,
 # and writes `"dropped": true` beside `"done": true`.
 export def "hwt done" [
@@ -1308,7 +1309,9 @@ def task-pr-urls [t: record, aspects: list] {
 
 def task-pr-refusal [t: record, aspects: list] {
     let urls = (task-pr-urls $t $aspects)
-    if ($urls | is-empty) { return "has no pull request" }
+    if ($urls | is-empty) {
+        return (if ($aspects | is-empty) { "has no pull request" } else { null })
+    }
     let states = ($urls | each {|u| { url: $u, state: (pr-state $u) } })
     let unsettled = ($states | where {|p| $p.state not-in ["MERGED" "CLOSED"] })
     if ($unsettled | is-not-empty) {

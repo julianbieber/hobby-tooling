@@ -187,8 +187,8 @@ represents the implemented change, never a plan.
    now. Run `hwt aspect list`, and print each aspect's state, live PR state and
    outcome, its `open_items` with no `issue`, and `hwt aspect start <name>`
    beside each still `open`. Then run `hwt done`: it refuses while an aspect is
-   unfinished or no aspect's PR has merged, which only means the task is still
-   waiting, and it needs no
+   unfinished, or while an aspect's PR is open or, with PRs, none has merged,
+   which only means the task is still waiting, and it needs no
    confirmation from me because the aspects are the whole of this task. End the
    turn. Do not plan, implement, or open a PR here — this task owns no code.
 

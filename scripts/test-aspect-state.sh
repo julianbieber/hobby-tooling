@@ -9,6 +9,7 @@ SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
 FAILED=0
 
+ORIG_PATH="$PATH"
 export HOME="$SANDBOX/home"
 export GIT_CONFIG_GLOBAL=/dev/null
 BIN="$SANDBOX/bin"
@@ -34,6 +35,12 @@ cat > "$BIN/chobby" <<'CHOBBY'
 printf '%s\n' "$*"
 CHOBBY
 chmod +x "$BIN/gh" "$BIN/chobby"
+for j in $(PATH="$ORIG_PATH" which -a jaq 2>/dev/null); do
+    case "$j" in
+        */mise/shims/*) ;;
+        *) ln -s "$j" "$BIN/jaq"; break ;;
+    esac
+done
 
 hwt() { nu -n -c "use $REPO/dotfiles/nushell/hwt.nu *; $1"; }
 check() {
@@ -94,9 +101,15 @@ check "done refuses when no PR merged" "$(done_result)" refused
 check "done -f passes with no PR merged" "$(done_result -f)" done
 aspect_json '{"kind":"research","state":"reported"}'
 echo MERGED > "$SANDBOX/gh-state"
-check "done refuses a task with no PR" "$(done_result)" refused
+check "done passes a task with no PR whose aspects are finished" "$(done_result)" done
+rm -rf "$ASPECT"
+check "done refuses a task with no PR and no aspect" "$(done_result)" refused
+mkdir -p "$ASPECT"
+aspect_json '{"kind":"research","state":"reported"}'
 printf '[{"url":"%s"}]' "$PR" > "$TASK_NOTES/prs.json"
+jaq '.backlog = true' "$TASK_NOTES/task.json" > "$SANDBOX/meta" && mv "$SANDBOX/meta" "$TASK_NOTES/task.json"
 check "done passes on a merged PR from prs.json" "$(done_result)" done
+check "done keeps the backlog mark" "$(jaq -r '.backlog' "$TASK_NOTES/task.json")" true
 check "done writes no dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" null
 echo OPEN > "$SANDBOX/gh-state"
 check "done --dropped passes with a PR open" "$(done_result --dropped)" done

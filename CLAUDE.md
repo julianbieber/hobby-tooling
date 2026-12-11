@@ -112,9 +112,11 @@ it lists what is on this disk, not what work there is.
 ### Done means merged, or dropped
 
 A task is done only once none of its PRs is open and at least one has merged — those
-in `prs.json` and its aspects' `pr` — or once it is dropped. `hwt done` reads the
-states live from `gh` and refuses otherwise; `-f` skips that check and the aspect
-check. `hwt done --dropped` records a task that will not be done as `"dropped": true`
+in `prs.json` and its aspects' `pr` — or once it is dropped. A task with no PR at
+all, whose aspects are all finished, is done too: research-only work has nothing to
+merge. `hwt done` reads the states live from `gh` and refuses otherwise; `-f` skips
+that check and the aspect check, and so does `--dropped`. hdash's `toggle_done` runs
+`hwt done`/`hwt undone`, so the rule lives in `hwt.nu` alone. `hwt done --dropped` records a task that will not be done as `"dropped": true`
 beside `"done": true`, so every reader that hides done work hides it too, and hdash
 badges it `dropped`. `/task:build` waits in `journal` for its PR to merge, in a task
 as in an aspect, and stops on a closed one; it never runs `hwt done` itself. PR state
