@@ -499,7 +499,7 @@ into `decisions`. A change I ask for runs implement and verify again, folded
 into the commit that owns it (a new commit only when none does), pushed with
 lease, and LAND is printed again. A message edit is a `--fixup=reword:<sha>`.
 On `approve`: `phase: journal`. With self-merge permission (rule 3):
-`gh pr ready <url>`, then `gh pr merge <url> --merge` once green — never
+`gh pr ready <url>`, then `gh pr merge <url> --rebase` once green — never
 `--admin` — recorded in `evidence`; a refusal is a stop.
 
 ## Phase `journal`
