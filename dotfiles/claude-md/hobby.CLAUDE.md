@@ -110,8 +110,8 @@ about them.
 **`/comment-pass` enforces this**, over a branch diff or a path. It is mostly a
 filter — it deletes what the rule disallows and rewrites what is pitched at the
 wrong level — and writes only the module headers that are missing and the
-public-element comments that carry something the signature does not. It runs as
-the `comments` phase of `/task:build`.
+public-element comments that carry something the signature does not. It runs in
+the `verify` phase of `/task:build`.
 
 ## Commit messages
 

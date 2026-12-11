@@ -68,8 +68,8 @@ are grammar §11.
 
 `head: worktree` is the one hobby addition to the header: the change is not
 committed yet, so the head side is the checkout's files on disk, untracked ones
-included, and the checkout is the candidate that holds `base`. `/task:build`
-derives its delta before GATE 2, when nothing is committed.
+included, and the checkout is the candidate that holds `base`, so a delta of
+an uncommitted change still lints.
 
 Each `@ <file>[:<line>]` is matched by whole path components from the end, first
 among the files `git diff --name-only base...head` lists, then among all files

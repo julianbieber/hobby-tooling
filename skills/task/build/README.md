@@ -5,44 +5,88 @@
 | Type         | skill                                                                  |
 | Install path | `~/.claude-hobby/commands/task/build.md` → `/task:build`               |
 | Owner        | @julianbieber                                                          |
-| Dependencies | `journal:resume`, `hmml-extract`, `comment-pass`, `structure`, `journal:write`; nushell `hwt aspect`; `gh` |
+| Dependencies | `journal:resume`, `hmml-extract`, `comment-pass`, `structure`, `journal:write`, `task:aspect`; nushell `hwt aspect`; `gh` |
 | Status       | experimental                                                           |
 | Supersedes   | `dev-flow`                                                             |
 
 ## Description
 
-The whole task as one pipeline with a recorded stage. Asks once whether this is
-really one task; takes a brief from a description, the task's `issue.md`, or the
-task notes; collects the business context only I have; writes a short plan and
-works it as a todo list; implements and tests; reads the implemented change back
-as an HMML delta derived from the diff; runs `/comment-pass` and `/structure`;
-stops for me to read the diff, the delta and the proposed commit and PR
-messages; then commits, pushes, opens the PR and writes the journal entry.
+The whole task as one pipeline with a recorded stage, taking my attention in
+two sittings. Asks once whether this is really one task (GATE S). **FRAME**
+syncs my model of the touched component with the code, collects the business
+context only I have and the interface the change exposes, and takes my
+prediction of what the change will do. Implement and verify then run without
+stopping — test, the repo's CI locally, `/comment-pass`, `/structure`, commits,
+a **draft** PR and its CI to green. **LAND** compares my prediction with the
+code on that PR. Once I have merged it, my lines are folded into the component
+model and the journal is written.
 
-Three hard stops: the split assessment (GATE S), the business-context
-questions and the interface round (GATE C), and the review of the local
-changes (GATE 2).
+## Two sittings, because a task waits on me mid-task
 
-## The delta is read after the code, not reviewed before it
+The gates were where a task waited: a question that reached me while I was on
+another task sat until I got back. So everything that needs me before code is
+asked in one sitting (FRAME), everything after in one more (LAND), and the
+stretch between them does not stop. A design choice made in implement is taken
+and recorded in `decisions`, and LAND puts the list to me to keep or overrule;
+a question only I can answer is asked once and otherwise parked in `open`.
+This is the shape of the work flow's rewrite, copied whole
+(`notes/hobby-tooling/llm_workflow/understanding/business-context.md`,
+`## copy-work-approach`, `## rewrite-scope`).
+
+LAND reads the final state: verify commits, opens a draft PR and tracks its CI
+to green first (`## pr-before-gate-2`). A change I ask for at LAND is folded
+into the commit that owns it and pushed with lease, so the PR's history stays
+the commits I approved. The PR is a draft until I mark it ready, and the merge
+is mine.
+
+## My component models, written by me
+
+Building out tasks without friction left no lasting learning (`## problem`):
+reading a diff and approving it is recognition, and how a component worked was
+gone days later. Before LLMs this learning came from falling over my own
+mistakes, which now barely show (`## engineering-base`).
+
+So each component — a concept such as water simulation, not a directory
+(`## component`) — has a model in `notes/<project>/models/<component>.md`
+that only I write (`## proposal`). It lives in the notes because a repo I do
+not own cannot hold it, and it describes the default branch only, so a task
+still open never conflates main with its branch (`## storage-constraints`).
+
+A task touches it in three places (`## model-loop-shape`):
+
+- **sync**, first in FRAME: 3–5 slots the change will touch, `- <trigger> →
+  now: ?`; I write what each does today, from memory, and each mismatch with
+  the code is asked at `file:line` until my picture matches. Then a `/clear`
+  stop (`## clear-after-sync`), so the questions start from the synced model
+  rather than the conversation that produced it;
+- **prediction**, last in FRAME, before any code: `after:` per slot, in my
+  words (`## expectation-before-delta`);
+- **comparison** at LAND: each `after` against the code, my verdict (the code
+  goes back, or I rewrite the slot) in `model-comparison.md`;
+
+and once merged, the slots are folded into the model verbatim and `as_of`
+moves to the merge commit (`## fold-on-merge`). A model grows by a handful of
+slots per task, never as a documentation pass. With no model for what a task
+touches, FRAME asks once whether to start one (`## no-modelled-component`).
+
+## The delta is a zoom at LAND
 
 The pipeline used to extract a baseline, annotate the intended change on top of
 it, review that at GATE 1, and have `hmml-translate` implement the markers.
 Reviewing that plan and then the real diff was a double review, and the plan
 drifted from what was built — "reviewing the version that works seems more
 productive than the double review from before". So only facts and the
-interface are settled before code — the brief, the business context and the
-surface the change exposes (below) — and after the change is
-implemented `/hmml-extract --against <merge-base>` writes one
-`delta-<branch>.hmml`: the touched units' walks as the worktree leaves them,
-each changed step marked `+` / `-` / `~` and linked to the diff. The
-HMML exists for me to understand what the code change is doing, so it
-represents the implemented change; it is regenerated whenever the diff moves and
-never edited.
+interface are settled before code, and the change is read back from the diff:
+`/hmml-extract --against <merge-base>` writes one `delta-<branch>.hmml`, the
+touched units' walks with each changed step marked `+` / `-` / `~` and linked
+to the diff. It is derived, never edited, and since the comparison with my
+prediction now leads LAND, it is produced on the `delta` zoom rather than on
+every run.
 
 ## A plan file and a live todo list
 
 With no spec review, implement works from a short `plan-<date>-<slug>.md` in the
-notes, written right after GATE C, and its steps seed `todo` in
+notes, written at the end of FRAME, and its steps seed `todo` in
 `build-task.json`. `todo` and `waiting_on` are the hobby half of work's `flow`
 record: `hdash` shows them on the task's card, so where a session is can be read
 without opening it. Work's aspects did not come over as they were — a second
@@ -52,7 +96,7 @@ PR here is a code aspect, decided at GATE S or added later with `/aspect`.
 
 A comment pass that quizzes the author line by line after the code is written
 asks for a judgment about code they did not author, at a point where the only
-honest answer is often "you tell me". So the questions moved to GATE C: they are
+honest answer is often "you tell me". So the questions moved to FRAME: they are
 derived from the goal read against what the code does today, before anything is
 designed.
 
@@ -70,7 +114,7 @@ That is the same three-source rule the commit-message policy in
 verified fact — with the first two finally written down somewhere a later
 session can read them.
 
-## GATE C is asked in rounds
+## FRAME is asked in rounds
 
 The questions used to come as one numbered batch of up to seven, and the
 answers kept saying it was the wrong shape: they build on each other
@@ -80,10 +124,10 @@ an answer reads *"depends on the result from q1"* or *"for the first
 question"*; about fifteen come back as a question (*"I dont understand the
 question?"*, *"what is the cost of supporting both…?"*); eight hand the question
 back as research (*"check how bevy loads them"*); and ambiguous ones were
-settled as the model's defaults at GATE 2. A batch can record none of those
+settled as the model's defaults at the end. A batch can record none of those
 except verbatim, and then plans around them.
 
-So GATE C is small themed rounds with no cap (`## round-shape`): the first
+So FRAME's business questions are small themed rounds with no cap (`## round-shape`): the first
 round holds what decides whether other questions exist, and each later round is
 derived from the recorded answers — what an answer settled is dropped, a
 counter-question is answered, a handed-back question is researched, an
@@ -99,10 +143,10 @@ answered in a word (*"option a"*, *"B and C have priority"*), and the abstract
 open ones over design choices (*"what constrains how the atlas is built?"*) the
 ones that drew blanks.
 
-## The interface is asked at GATE C, not shown at GATE 2
+## The interface is asked at FRAME, not shown at LAND
 
 With design left to `implement`, the interface a change exposed reached me only
-at GATE 2, built. In `watery_terrain/lib/init` the public API was handed over
+at the end, built. In `watery_terrain/lib/init` the public API was handed over
 open (`## setup-api`: *"should think about what the public API should look
 like"*), and `WateryTerrainPlugin { active: S }` and the `SpawnWateryTerrain`
 command were first seen in the `design` zoom. What made correcting that not
@@ -110,7 +154,7 @@ worth it was volume, not any one choice: *"too many small decisions that I
 disagreed with that by themselfs are not bad but in total felt overwhelming"*
 (`more_implementation_steering` `## why-gave-up`).
 
-So GATE C ends with an **interface round** (`## where-interface`): the surface
+So FRAME has an **interface round** (`## where-interface`): the surface
 the change will expose — `pub` items of library crates, APIs between modules or
 crates, formats other tools read (`## interface-scope`) — asked before the plan,
 while each choice is still a line to edit. It is the one part of the design
@@ -125,7 +169,7 @@ keeps this one.
 
 The agreed surface is recorded in `build-task.json`. When the implementation
 cannot keep an agreed signature, it changes it without stopping and records the
-deviation, and GATE 2 lists every one (`## interface-deviation`) — so the
+deviation, and LAND lists every one (`## interface-deviation`) — so the
 corrections left for after the fact are the few the code forced, each with its
 reason.
 
@@ -149,11 +193,11 @@ Most tasks are one task, and the phase is expected to say so in a line.
 
 ## Code aspects worked now ask first, then implement in turn
 
-Several code aspects started at once each stopped at their own GATE C and
-GATE 2, in whichever tab got there first, so the planning was spread over the
+Several code aspects started at once each stopped at their own FRAME and
+LAND, in whichever tab got there first, so the planning was spread over the
 whole run. The `queue` phase keeps every aspect a regular `/task:build` run in
-its own tab, gates included, and changes only when the implementation starts:
-every tab opens at once, asks its questions and writes its plan, then waits in
+its own tab, both sittings included, and changes only when the implementation starts:
+every tab opens at once, runs FRAME and writes its plan, then waits in
 `await-turn`; the task's session starts the next one's implementation once the
 one before it has merged, so it rebases onto a base that already holds it.
 
@@ -176,10 +220,10 @@ the message, so a tab restarted after that point picks its turn up by itself.
 A repo's `structure.hstruct` states the code quality standards it holds itself to
 and a budget for how far the code currently is from each. The pipeline touches it
 at both ends, and the plan-time read is the valuable one: *"this adds a module
-importing eight others and the standard says six"* is a design choice at `plan`
-and rework at `review`.
+importing eight others and the standard says six"* is a design choice at FRAME
+and rework at LAND.
 
-At the `standards` phase the change has either improved a number — ratchet it, and
+In `verify` the change has either improved a number — ratchet it, and
 the tightened budget lands in the same diff that earned it — or moved away from
 one, in which case the pipeline tries to fix it and reports a regression it
 cannot.
@@ -197,45 +241,37 @@ read, `/comment-pass` enforces the comment rule, and `/structure` counts the
 repo against the standards it already states. That is the whole of the
 automation around the change, and none of it forms an opinion about it: one
 describes, one enforces a written rule and one counts.
-There is no lens pass over the diff: reading the change is the job GATE 2 exists
+There is no lens pass over the diff: reading the change is the job LAND exists
 for, and a machine critique printed alongside it would be something to wade
 through on the way to the diff rather than a shortcut to it. (An earlier draft
 carried one, transplanted from the work `dev-flow`, where `complete-review` fans
 six review skills over the diff. That is a work-context habit and it does not
 belong here.)
 
-**GATE 2 is layered.** It prints an overview — what changes for a user, the
-behaviour-level delta, a line of evidence, what needs a decision, the proposed
-commits — and `design`, `diff` and `messages` zoom in. I want to follow a change
-at different levels, sometimes only the high level and sometimes the program
-design more closely (`review_too_strict` `## intent-understanding`), and the
-gate used to print every level at once. On trial for the next few tasks
-(`## layered-gate`).
-
+**LAND is layered.** It prints an overview — what changes for a user, my
+prediction against the code, the choices taken in implement, a line of
+evidence, what needs a decision, the commit subjects — and `design`, `diff`,
+`messages` and `delta` zoom in. I want to follow a change at different levels,
+sometimes only the high level and sometimes the program design more closely
+(`review_too_strict` `## intent-understanding`).
 
 ## Stages
 
 | phase | runs | ends |
 |---|---|---|
-| `assess-split` | precondition check, the cut tested against the shaping rules | hard stop |
+| `assess-split` | precondition check, the cut tested against the shaping rules | GATE S |
 | `handed-off` | `hwt aspect new` per approved aspect, `/issue-create` per task, `journal:write`, every aspect worked now started in its tab | terminal, or `queue` |
 | `queue` | waits on each queued code aspect's merge, then tells the next one it is its turn (`queue.json`) | runs to the last merge |
 | `await-turn` | in an aspect: waits for its turn, then rebases and replans if the base moved | falls through to `implement` |
-| `plan` | Gate 0 prior art, Gate 0b the repo's standards, brief, reading the code, then the business-context questions | hard stop |
-| `context` | records my answers verbatim, derives the next round, asks the interface round, writes the plan file, seeds `todo` | hard stop per round, then falls through |
-| `implement` | the change from the plan, run + test, the repo's CI workflows run locally | falls through |
-| `delta` | `/hmml-extract --against <merge-base>` over the units the diff touches | falls through |
-| `comments` | `/comment-pass` over the branch diff | falls through |
-| `standards` | `/structure` on the target repo — ratchet a budget the change improved, try to fix one it broke | falls through |
-| `review` | prints the layered GATE 2 overview; `design`, `diff`, `messages` zoom in | hard stop |
-| `await-review` | nothing — I read the summary | `continue` |
-| `pr` | commits the approved messages, pushes the task branch, opens the PR | falls through |
-| `ci` | `gh pr checks --watch` on the PR, repairing a red check on the diff's own for at most three rounds; merges only on my word | falls through, or stops when blocked |
-| `journal` | waits for the PR to merge, then `journal:write`; a closed PR stops it | `done`, or stops |
+| `frame` | prior art, the repo's standards, the model sync, `/clear`, business rounds, the interface round, the prediction, the plan | a stop per round, then falls through |
+| `implement` | the change from the plan; choices recorded in `decisions` | falls through |
+| `verify` | run + test, the repo's CI locally, `/comment-pass`, `/structure`, commits, draft PR, its CI to green | falls through, or stops when CI is blocked |
+| `await-review` | LAND: prediction vs code, choices, what needs deciding; `design`, `diff`, `messages`, `delta` zoom in | `approve` |
+| `journal` | waits for the merge, folds the models, `journal:write`; a closed PR stops it | `done` |
 
-State lives in `build-task.json` in the task's notes dir, beside the plan and
-the `.hmml` delta. An old record at `await-hmml-review` or `revise` resumes at
-`implement`.
+State lives in `build-task.json` in the task's notes dir, beside the plan, the
+slot files and `model-comparison.md`. Older records are migrated to these
+phases on the next run.
 
 ## Installation
 
@@ -253,7 +289,7 @@ prunes stale symlinks on the next run.
 /task:build --issue
 /task:build --notes
 /task:build implement
-/task:build context          # re-open the questions and rebuild off fuller answers
+/task:build context          # more business rounds, then back to the phase
 /task:build --no-split       # I already know this is one task
 ```
 
@@ -264,11 +300,9 @@ prunes stale symlinks on the next run.
 - Inferring the starting phase from artifacts is a guess when a task was worked on
   outside the pipeline.
 
-## It commits once the change has been read
+## It commits before LAND, and never the notes
 
-The pipeline commits only after GATE 2, on the task branch, and never the notes
-repo — `hwt sync` carries those. GATE 2 is where I review the local changes
-before the PR opens, so it shows the proposed commits and PR alongside the
-diff, and `continue` approves the messages along with the change. Several
-commits in one PR are fine. Nothing goes to the default branch except through a
+Verify commits on the task branch and opens a draft PR, so LAND reads exactly
+what will merge, with CI already green. The notes repo is never committed —
+`hwt sync` carries it. Nothing goes to the default branch except through a
 PR, unless I say otherwise in chat.
