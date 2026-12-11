@@ -1042,10 +1042,33 @@ pub fn read_pr_status(url: &str) -> (PrStatus, Option<u64>, Option<String>) {
     (status, number, title)
 }
 
-/// Toggle the `done` flag in a task's `task.json`, preserving its other fields. Returns the new
-/// done state. Creates the file (and notes dir) if absent.
+/// Flip the task's done state with `hwt done` or `hwt undone`, so marking it done is refused
+/// exactly when `hwt done` refuses. Returns the new done state; a refusal, or a missing `nu` or
+/// `hwt.nu`, is an error carrying the message.
 pub fn toggle_done(roots: &Roots, id: &TaskId) -> std::io::Result<bool> {
-    toggle_done_at(&meta_path(roots, id))
+    let done = !read_meta(roots, id).done;
+    let module = hwt_core::xdg_config_path("nushell", "hwt.nu");
+    let module = module
+        .to_str()
+        .filter(|m| !m.contains('\''))
+        .ok_or_else(|| std::io::Error::other("hwt.nu path is not usable from nu"))?;
+    let verb = if done { "hwt done" } else { "hwt undone" };
+    let script = format!(
+        "use '{module}' *; try {{ {verb} $env.HDASH_TASK --project $env.HDASH_PROJECT }} catch {{|e| print -e $e.msg; exit 1 }}"
+    );
+    let out = Command::new("nu")
+        .args(["-c", &script])
+        .env("HDASH_PROJECT", &id.project)
+        .env("HDASH_TASK", &id.name)
+        .stdin(Stdio::null())
+        .output()?;
+    if out.status.success() {
+        Ok(done)
+    } else {
+        Err(std::io::Error::other(
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ))
+    }
 }
 
 /// Record `backlog` in a task's `task.json`, leaving `done` and `blocked` as they are. Creates
@@ -1088,13 +1111,6 @@ fn record_block_pr_state_at(
     let recorded = block.clone();
     write_meta_at(path, &meta)?;
     Ok(Some(recorded))
-}
-
-fn toggle_done_at(path: &Path) -> std::io::Result<bool> {
-    let mut meta = read_meta_at(path);
-    meta.done = !meta.done;
-    write_meta_at(path, &meta)?;
-    Ok(meta.done)
 }
 
 fn set_backlog_at(path: &Path, backlog: bool) -> std::io::Result<()> {
@@ -1387,69 +1403,6 @@ mod tests {
     }
 
     #[test]
-    fn toggle_done_round_trips_hwt_nu_bytes() {
-        let dir = std::env::temp_dir().join("hdash_meta_fixture");
-        let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("nested/task.json");
-
-        let undone = "{\n  \"done\": false,\n  \"blocked\": null\n}";
-        let done = "{\n  \"done\": true,\n  \"blocked\": null\n}";
-
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, undone).unwrap();
-
-        assert!(toggle_done_at(&path).unwrap(), "toggled to done");
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            done,
-            "a done toggle changes the done flag and nothing else"
-        );
-
-        assert!(!toggle_done_at(&path).unwrap(), "toggled back to not-done");
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            undone,
-            "a round trip leaves the file exactly as hwt wrote it"
-        );
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn toggle_done_preserves_block() {
-        let dir = std::env::temp_dir().join("hdash_meta_block_fixture");
-        let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("task.json");
-        std::fs::create_dir_all(&dir).unwrap();
-
-        std::fs::write(
-            &path,
-            r#"{"done": false, "blocked": {"until": "2030-01-01", "reason": "waiting"}}"#,
-        )
-        .unwrap();
-
-        assert!(toggle_done_at(&path).unwrap());
-        let back = read_meta_at(&path);
-        assert!(back.done);
-        let block = back.blocked.expect("block preserved");
-        assert_eq!(block.until.as_deref(), Some("2030-01-01"));
-        assert_eq!(block.reason.as_deref(), Some("waiting"));
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "{\n  \"done\": true,\n  \"blocked\": {\n    \"until\": \"2030-01-01\",\n    \"reason\": \"waiting\"\n  }\n}"
-        );
-
-        std::fs::write(&path, r#"{"done": false, "blocked": {}}"#).unwrap();
-        toggle_done_at(&path).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "{\n  \"done\": true,\n  \"blocked\": {}\n}"
-        );
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn a_dropped_mark_survives_a_backlog_write() {
         let dir = std::env::temp_dir().join("hdash_meta_dropped_fixture");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1488,17 +1441,11 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             "{\n  \"done\": false,\n  \"blocked\": null,\n  \"backlog\": true\n}"
         );
-        toggle_done_at(&path).unwrap();
-        assert_eq!(
-            read_meta_at(&path).backlog,
-            Some(true),
-            "a done toggle keeps the mark"
-        );
 
         set_backlog_at(&path, false).unwrap();
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            "{\n  \"done\": true,\n  \"blocked\": null,\n  \"backlog\": false\n}",
+            "{\n  \"done\": false,\n  \"blocked\": null,\n  \"backlog\": false\n}",
             "unmarking records false rather than dropping the key"
         );
 
