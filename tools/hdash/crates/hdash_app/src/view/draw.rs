@@ -560,7 +560,9 @@ impl DashView {
                 gap: 1,
             },
         ];
-        if task.done {
+        if task.dropped {
+            header.push(badge("dropped", DONE));
+        } else if task.done {
             header.push(badge("done", DONE));
         } else if task.ready() {
             let lifted_by = task

@@ -77,11 +77,32 @@ check "aspect list shows the PR's live state" "$(hwt 'hwt aspect list --task par
 if hwt 'hwt done parent --project p' >/dev/null 2>&1; then r=done; else r=refused; fi
 check "done refuses an aspect still at pr" "$r" refused
 
-aspect_json '{"kind":"code","state":"done","outcome":"shipped","open_items":[{"text":"web","issue":null}]}'
+aspect_json "{\"kind\":\"code\",\"state\":\"done\",\"pr\":\"$PR\",\"outcome\":\"shipped\",\"open_items\":[{\"text\":\"web\",\"issue\":null}]}"
 check "aspect list shows the outcome" "$(hwt 'hwt aspect list --task parent --project p | get 0.outcome')" shipped
 check "aspect list shows open items" "$(hwt 'hwt aspect list --task parent --project p | get 0.open_items.0.text')" web
 hwt 'hwt done parent --project p' >/dev/null
 check "done passes once every aspect is finished" "$(jaq -r '.done' "$TASK_NOTES/task.json")" true
+
+done_result() {
+    hwt 'hwt undone parent --project p' >/dev/null
+    if hwt "hwt done parent --project p ${1:-}" >/dev/null 2>&1; then echo done; else echo refused; fi
+}
+echo OPEN > "$SANDBOX/gh-state"
+check "done refuses while an aspect's PR is open" "$(done_result)" refused
+echo CLOSED > "$SANDBOX/gh-state"
+check "done refuses when no PR merged" "$(done_result)" refused
+check "done -f passes with no PR merged" "$(done_result -f)" done
+aspect_json '{"kind":"research","state":"reported"}'
+echo MERGED > "$SANDBOX/gh-state"
+check "done refuses a task with no PR" "$(done_result)" refused
+printf '[{"url":"%s"}]' "$PR" > "$TASK_NOTES/prs.json"
+check "done passes on a merged PR from prs.json" "$(done_result)" done
+check "done writes no dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" null
+echo OPEN > "$SANDBOX/gh-state"
+check "done --dropped passes with a PR open" "$(done_result --dropped)" done
+check "done --dropped writes the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" true
+hwt 'hwt undone parent --project p' >/dev/null
+check "undone clears the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" null
 
 for row in "open:/task:aspect" "active:--continue /task:aspect" "pr:--continue /task:aspect" "reported:--continue" "done:--continue" "closed:--continue"; do
     state="${row%%:*}"
