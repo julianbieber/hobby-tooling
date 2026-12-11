@@ -54,7 +54,7 @@ export def main [] {
     print "  hwt sweep [-n]                                 zclean, then remove every done task's worktree"
     print "  hwt restore <task>                             Re-create a removed worktree"
     print "  hwt forget <task> [-a]                         Purge task metadata (-a: whole notes dir)"
-    print "  hwt done [task] / undone [task]                Mark task done / active"
+    print "  hwt done [task] [--dropped] [-f] / undone [task]  Mark task done (PRs merged) or dropped / active"
     print "  hwt block [-u <date>] [-r <reason>] [--pr <url>] [--task <t>] [-p <proj>]  Mark a task blocked"
     print "  hwt unblock [--task <t>] [-p <proj>]           Unblock a task"
     print "  hwt blocked                                    List blocked + ready tasks, re-reading open PRs"
@@ -114,7 +114,9 @@ def read-task-meta [project: string, topic: string, task: string] {
         blocked: ($parsed.blocked? | default null)
     }
     let backlog = ($parsed.backlog? | default null)
-    if $backlog == null { $meta } else { $meta | insert backlog $backlog }
+    let meta = if $backlog == null { $meta } else { $meta | insert backlog $backlog }
+    let dropped = ($parsed.dropped? | default false)
+    if $dropped { $meta | insert dropped true } else { $meta }
 }
 
 def write-task-meta [project: string, topic: string, task: string, meta: record] {
@@ -122,9 +124,9 @@ def write-task-meta [project: string, topic: string, task: string, meta: record]
     $meta | to json --indent 2 | save -f (task-meta-path $project $topic $task)
 }
 
-def meta-set-done [project: string, topic: string, task: string, done: bool] {
-    let meta = (read-task-meta $project $topic $task)
-    write-task-meta $project $topic $task ($meta | upsert done $done)
+def meta-set-done [project: string, topic: string, task: string, done: bool, dropped: bool = false] {
+    let meta = (read-task-meta $project $topic $task | upsert done $done | reject -o dropped)
+    write-task-meta $project $topic $task (if $dropped { $meta | insert dropped true } else { $meta })
 }
 
 def meta-set-blocked [project: string, topic: string, task: string, blocked: any] {
@@ -657,7 +659,7 @@ def task-aspects [t: record] {
     ls $dir | where type == dir | get name | path basename | each {|name|
         let meta = (try { open --raw ($dir | path join $name "aspect.json") | from json } catch { {} })
         let wt = (hcdev-aspect-worktree $t.project $t.topic $t.task $name)
-        { name: $name, state: ($meta.state? | default "open"), base: ($meta.base? | default null), dir: $wt, present: ($wt | path exists) }
+        { name: $name, state: ($meta.state? | default "open"), base: ($meta.base? | default null), pr: ($meta.pr? | default null), dir: $wt, present: ($wt | path exists) }
     }
 }
 
@@ -1259,26 +1261,65 @@ export def "hwt forget" [
 
 # Mark a task done (defaults to the task containing the current directory).
 # Refuses while any of its aspects is unfinished — not `reported`, `done` or
-# `closed` — naming them, unless `--force`.
+# `closed` — and unless its pull requests, those in `prs.json` and its aspects'
+# `pr`, have settled: none still open, at least one merged. Their state is read
+# live from `gh`, so a state it cannot read refuses too. `--force` skips both
+# checks. `--dropped` records that the task will not be done, skips both checks,
+# and writes `"dropped": true` beside `"done": true`.
 export def "hwt done" [
     task?: string@task-completions                # Task (defaults to cwd's task)
     --project (-p): string@project-completions    # Disambiguate across projects
-    --force (-f)                                  # Mark it done with aspects unfinished
+    --force (-f)                                  # Mark it done with aspects unfinished or PRs unmerged
+    --dropped                                     # Mark it done as not going to be done
 ] {
     let found = resolve-task-arg $task $project
     if $found == null {
         error make { msg: $"Task '($task)' not found" }
     }
-    let unfinished = (task-aspects $found | where {|a| $a.state not-in ["reported" "done" "closed"] })
-    if ($unfinished | is-not-empty) and not $force {
-        let names = ($unfinished | each {|a| $"($a.name) \(($a.state)\)" } | str join ", ")
-        error make { msg: $"($found.task) has unfinished aspects: ($names) — finish or 'hwt aspect close' them, or pass -f" }
+    let label = $"($found.project)/($found.topic)/($found.task)"
+    if $dropped {
+        meta-set-done $found.project $found.topic $found.task true true
+        print $"Marked dropped: ($label)"
+        return
+    }
+    if not $force {
+        let aspects = (task-aspects $found)
+        let unfinished = ($aspects | where {|a| $a.state not-in ["reported" "done" "closed"] })
+        if ($unfinished | is-not-empty) {
+            let names = ($unfinished | each {|a| $"($a.name) \(($a.state)\)" } | str join ", ")
+            error make { msg: $"($found.task) has unfinished aspects: ($names) — finish or 'hwt aspect close' them, or pass -f" }
+        }
+        let unsettled = (task-pr-refusal $found $aspects)
+        if $unsettled != null {
+            error make { msg: $"($found.task) ($unsettled) — 'hwt done --dropped' if it will not be done, or pass -f" }
+        }
     }
     meta-set-done $found.project $found.topic $found.task true
-    print $"Marked done: ($found.project)/($found.topic)/($found.task)"
+    print $"Marked done: ($label)"
 }
 
-# Mark a task active again
+def task-pr-urls [t: record, aspects: list] {
+    let prs_file = ($NOTES_BASE | path join $t.project $t.topic $t.task "prs.json")
+    let listed = if ($prs_file | path exists) {
+        try { open --raw $prs_file | from json | each {|p| $p.url? } } catch { [] }
+    } else { [] }
+    $listed | append ($aspects | each {|a| $a.pr }) | compact | uniq
+}
+
+def task-pr-refusal [t: record, aspects: list] {
+    let urls = (task-pr-urls $t $aspects)
+    if ($urls | is-empty) { return "has no pull request" }
+    let states = ($urls | each {|u| { url: $u, state: (pr-state $u) } })
+    let unsettled = ($states | where {|p| $p.state not-in ["MERGED" "CLOSED"] })
+    if ($unsettled | is-not-empty) {
+        let names = ($unsettled | each {|p| $"($p.url) \(($p.state | default 'unreadable')\)" } | str join ", ")
+        return $"has pull requests not merged or closed: ($names)"
+    }
+    if ($states | where state == "MERGED" | is-empty) { return "has no merged pull request" }
+    null
+}
+
+# Mark a task active again, clearing a drop
 export def "hwt undone" [
     task?: string@task-completions                # Task (defaults to cwd's task)
     --project (-p): string@project-completions    # Disambiguate across projects

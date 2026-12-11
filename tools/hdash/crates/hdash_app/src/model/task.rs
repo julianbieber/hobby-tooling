@@ -307,6 +307,8 @@ pub struct Task {
     pub block: Option<Block>,
     /// Backlog mark from `task.json`: `None` until one has been set.
     pub backlog: Option<bool>,
+    /// Whether the task was marked done as not going to be done (`hwt done --dropped`).
+    pub dropped: bool,
     /// The `title:` from the task's `issue.md` frontmatter, if it has one.
     pub title: Option<String>,
     /// Whether a branch named after the task exists in the project's main checkout, locally
@@ -554,6 +556,7 @@ pub fn scan_tasks(roots: &Roots) -> Vec<Task> {
             let meta = read_meta(roots, &id);
             let mut task = build_task(roots, id, meta.done, meta.blocked);
             task.backlog = meta.backlog;
+            task.dropped = meta.dropped;
             tasks.push(task);
         }
     }
@@ -702,6 +705,7 @@ fn build_task(roots: &Roots, id: TaskId, done: bool, block: Option<Block>) -> Ta
         done,
         block,
         backlog: None,
+        dropped: false,
         title,
         has_branch: true,
         repos,
@@ -846,6 +850,8 @@ struct TaskMeta {
     blocked: Option<Block>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     backlog: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    dropped: bool,
 }
 
 /// Path to a task's `task.json` in the notes tree: `notes/PROJECT/TOPIC/TASK/task.json`.
@@ -1441,6 +1447,26 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dropped_mark_survives_a_backlog_write() {
+        let dir = std::env::temp_dir().join("hdash_meta_dropped_fixture");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("task.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            &path,
+            "{\n  \"done\": true,\n  \"blocked\": null,\n  \"dropped\": true\n}",
+        )
+        .unwrap();
+        assert!(read_meta_at(&path).dropped);
+
+        set_backlog_at(&path, false).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\n  \"done\": true,\n  \"blocked\": null,\n  \"backlog\": false,\n  \"dropped\": true\n}"
+        );
     }
 
     #[test]

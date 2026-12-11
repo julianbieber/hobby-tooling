@@ -306,6 +306,7 @@ mod tests {
             done: false,
             block: None,
             backlog: None,
+            dropped: false,
             title: None,
             has_branch: true,
             prs: Vec::new(),

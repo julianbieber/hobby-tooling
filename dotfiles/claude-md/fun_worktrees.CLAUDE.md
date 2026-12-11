@@ -29,7 +29,7 @@ task, and the main checkout it derives from is `~/fun_repos/<project>`.
 | Main checkout | `~/fun_repos/<project>` |
 | Notes for this task | `~/fun_repos/hobby-mimisbrunnr/notes/<project>/<topic>/<task>/` |
 | Journal entries | same dir, `YYYY-MM-DD.md` |
-| Done/blocked/backlog state | same dir, `task.json` (tracked — `{ done, blocked }`, plus `backlog` once hdash has set one) |
+| Done/blocked/backlog state | same dir, `task.json` (tracked — `{ done, blocked }`, plus `backlog` once hdash has set one, and `dropped` on a task marked done as not going to be done) |
 | PRs opened | same dir, `prs.json` (written by the track-pr hook) |
 | HMML review delta | same dir, `delta-<branch>.hmml` (derived from the diff by `/hmml-extract`) |
 | Business context | same dir, `business-context.md` (my own words, recorded verbatim) |
@@ -53,7 +53,7 @@ vanished with the checkout would lose the task every time.
 hwt new <task> -p <project> -t <topic>   create a task worktree + notes dir
 hwt go <task>                            cd to it (fuzzy, searches all projects)
 hwt tree                                 project -> topic -> task overview
-hwt done | block | unblock               task state
+hwt done [--dropped] | block | unblock   task state; done refuses while a PR is open or none merged
 hwt block --pr <url> [--task <t> -p <p>] wait on a PR; merging it lifts the block
 hwt orphans                              worktrees with no task.json
 hwt rm <task>                            remove the worktree and its aspects', keep the notes
