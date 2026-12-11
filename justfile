@@ -399,7 +399,7 @@ structure repo="":
 doctor:
     @cd "{{REPO_ROOT}}" && ./scripts/doctor.sh
 
-# Run every test in the repo (all language servers + MCP servers + the dashboard)
+# Run every test in the repo (all language servers + MCP servers + the dashboard + the hwt self-test)
 test:
     cd lsps/hobby-mml-lsp && cargo test --workspace --locked
     cd lsps/hobby-struct-lsp && cargo test --workspace --locked
@@ -414,6 +414,7 @@ test:
     cd tools/hdash && cargo test --workspace --locked
     cd tools/hatlas && cargo test --locked
     cd tools/hlib && cargo test --locked
+    bash scripts/test-aspect-state.sh
 
 # ---------------------------------------------------------------------------
 # Uninstall
