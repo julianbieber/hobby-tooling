@@ -26,6 +26,12 @@ Examples that resolve when the cursor is on them:
 - `/etc/hosts` (absolute)
 - `~/projects/foo` (tilde-expanded)
 - `src/main.rs:42:10` (opens the file at line 42, column 10)
+- `src/main.rs#Config` (opens the file at the declaration of `Config`)
+- `[Config](src/main.rs#Config)` (a markdown link, with the cursor anywhere in it)
+
+A `#Symbol` is found by name when the jump is made, so it survives edits that
+move the line. It matches a Rust-style declaration (`struct`, `enum`, `trait`,
+`type`, `fn`, `const`, …); a name the file does not declare opens its first line.
 
 Capabilities:
 
@@ -84,7 +90,7 @@ server returns no result and the editor falls through to other language servers.
 - **Directories are best-effort.** A resolved directory is returned as a
   `Location`; what the editor does with it (open a buffer, do nothing) is
   editor-dependent.
-- Token detection treats alphanumerics and `/ . - _ ~ @ + :` as part of the
+- Token detection treats alphanumerics and `/ . - _ ~ @ + : #` as part of the
   path. Other punctuation ends the token.
 - The path must exist on disk at request time — there is no creation or fuzzy
   matching.
