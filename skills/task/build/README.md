@@ -13,12 +13,12 @@
 
 The whole task as one pipeline with a recorded stage, taking my attention in
 two sittings. Asks once whether this is really one task (GATE S). **FRAME**
-syncs my model of the touched component with the code, collects the business
+talks me through the touched component until my model of it is right, collects the business
 context only I have and the interface the change exposes, and takes my
 prediction of what the change will do. Implement and verify then run without
 stopping — test, the repo's CI locally, `/comment-pass`, `/structure`, commits,
 a **draft** PR and its CI to green. **LAND** compares my prediction with the
-code on that PR. Once I have merged it, my lines are folded into the component
+code on that PR. Once I have merged it, my edited copy becomes the component
 model and the journal is written.
 
 ## Two sittings, because a task waits on me mid-task
@@ -52,22 +52,36 @@ that only I write (`## proposal`). It lives in the notes because a repo I do
 not own cannot hold it, and it describes the default branch only, so a task
 still open never conflates main with its branch (`## storage-constraints`).
 
-A task touches it in three places (`## model-loop-shape`):
+It is about a page of prose, under headings I choose. `data` links the structs
+that matter, so `gd` in Helix jumps to the declaration (`path_lsp` finds
+`file.rs#Name` by name, so the link outlives a moved line), and `adjacent` links
+the neighbouring models.
 
-- **sync**, first in FRAME: 3–5 slots the change will touch, `- <trigger> →
-  now: ?`; I write what each does today, from memory, and each mismatch with
-  the code is asked at `file:line` until my picture matches. Then a `/clear`
-  stop (`## clear-after-sync`), so the questions start from the synced model
-  rather than the conversation that produced it;
-- **prediction**, last in FRAME, before any code: `after:` per slot, in my
-  words (`## expectation-before-delta`);
-- **comparison** at LAND: each `after` against the code, my verdict (the code
-  goes back, or I rewrite the slot) in `model-comparison.md`;
+A task touches it in three places:
 
-and once merged, the slots are folded into the model verbatim and `as_of`
-moves to the merge commit (`## fold-on-merge`). A model grows by a handful of
-slots per task, never as a documentation pass. With no model for what a task
-touches, FRAME asks once whether to start one (`## no-modelled-component`).
+- **sync**, first in FRAME: the file is created if there is none, its full path
+  is printed, and I ask about the parts I am least sure of. I edit the page when
+  I understand them, and am told plainly which sentence the code contradicts.
+  Then a `/clear` stop (`## clear-after-sync`), so the questions start from the
+  synced model rather than the conversation that produced it;
+- **prediction**, last in FRAME, before any code: I adjust a copy of the page to
+  what will be true after the change (`## expectation-before-delta`), and the
+  diff is the prediction;
+- **comparison** at LAND: each passage I changed against the code, my verdict
+  (the code goes back, or I edit the copy) in `model-comparison.md`;
+
+and once merged, the copy becomes the model and `as_of` moves to the merge
+commit (`## fold-on-merge`). With no model for what a task touches, FRAME asks
+once whether to start one (`## no-modelled-component`).
+
+**It is a conversation I lead, not a form.** The first version, copied from the
+work flow, was a list of `<trigger> → now: ? · after: ?` lines with the answer
+withheld on a mismatch. The lines were hard to read and to write and the
+withholding read as a quiz
+(`notes/hobby-tooling/llm_workflow/understanding_document/business-context.md`,
+`## prose-not-slots`, `## discussion-not-quiz`). The agent does not open with an
+explanation either: it answers what I ask (`## my-questions-lead`). It never
+drafts the page, because writing it is the part that makes it last.
 
 ## The delta is a zoom at LAND
 
@@ -270,7 +284,7 @@ sometimes only the high level and sometimes the program design more closely
 | `journal` | waits for the merge, folds the models, `journal:write`; a closed PR stops it | `done` |
 
 State lives in `build-task.json` in the task's notes dir, beside the plan, the
-slot files and `model-comparison.md`. Older records are migrated to these
+model copies and `model-comparison.md`. Older records are migrated to these
 phases on the next run.
 
 ## Installation

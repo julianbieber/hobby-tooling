@@ -1,7 +1,7 @@
 ---
-description: Run a task end to end in two sittings of mine — FRAME (my component model synced with the code, the business context only I hold, the interface the change exposes, my prediction of the change) and LAND (my prediction compared with the code on a draft PR with green CI) — with implement and verify between them running without stops, the split into aspects assessed once up front, and my lines folded into my component models once the PR has merged
+description: Run a task end to end in two sittings of mine — FRAME (my component model talked through and brought up to date, the business context only I hold, the interface the change exposes, my prediction of the change) and LAND (my prediction compared with the code on a draft PR with green CI) — with implement and verify between them running without stops, the split into aspects assessed once up front, and my lines folded into my component models once the PR has merged
 argument-hint: '[<description> | --issue | --notes] [<phase> | context | queue [<aspect>...]] [--no-context] [--no-split]'
-allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, ListAgents, SendMessage, Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git branch:*), Bash(git -C * status:*), Bash(git -C * diff:*), Bash(git -C * log:*), Bash(git -C * rev-parse:*), Bash(git -C * ls-files:*), Bash(git -C * merge-base:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr ready:*), Bash(gh repo view:*), Bash(jaq:*), Bash(gh pr checks:*), Bash(gh pr merge:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(nu -c:*), Bash(cargo:*), Bash(just:*)
+allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, ListAgents, SendMessage, Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git branch:*), Bash(git -C * status:*), Bash(git -C * diff:*), Bash(git -C * log:*), Bash(git -C * rev-parse:*), Bash(git -C * ls-files:*), Bash(git -C * merge-base:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr ready:*), Bash(gh repo view:*), Bash(jaq:*), Bash(cp:*), Bash(diff:*), Bash(git merge-file:*), Bash(git -C * show:*), Bash(gh pr checks:*), Bash(gh pr merge:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(nu -c:*), Bash(cargo:*), Bash(just:*)
 ---
 
 Run a task end to end. Each rule below exists because of a problem I had; keep
@@ -45,11 +45,19 @@ GATE S ─▶ FRAME ─▶ implement ─▶ verify ─▶ draft PR, CI green ─
    when it comes from my prompts, `business-context.md`, or a fact verified in
    this task (the rules in `~/.claude-hobby/CLAUDE.md`). Otherwise write
    `why: ?` in the proposal and LAND asks for it.
-6. **The models are mine.** You write only the left-hand side of a model slot;
-   every behaviour line is my words, copied verbatim. My answers in
-   `business-context.md` are verbatim too, never smoothed.
+6. **The models are mine.** In a model you write the front matter, the empty
+   headings of a new file and the link around a name I wrote; every sentence is
+   my words. My answers in `business-context.md` are verbatim too, never
+   smoothed.
 7. **No machine attribution** — no `Co-Authored-By: Claude`, no
    `Claude-Session:` trailer, no `Generated with Claude Code` footer, no 🤖.
+8. **A file I am to open is printed as its full path**, from `/home` on, alone
+   on its line and with no line break in it, so a click in zellij opens it
+   (`## file-at-the-start`). Never relative, never shortened to the file name.
+
+The handles `## prose-not-slots`, `## discussion-not-quiz`, `## my-questions-lead`,
+`## links`, `## file-at-the-start` and `## after-is-an-edited-copy` are in the
+`business-context.md` of `hobby-tooling/llm_workflow/understanding_document`.
 
 ## Step 0 — task, state, phase
 
@@ -58,7 +66,7 @@ GATE S ─▶ FRAME ─▶ implement ─▶ verify ─▶ draft PR, CI green ─
    **A code aspect** runs from `~/fun_aspects/PROJECT/TOPIC/TASK/NAME` (started
    by `/task:aspect`); then for the whole run:
    - **the notes dir** is `notes/PROJECT/TOPIC/TASK/aspects/NAME/` — the state
-     file, plan, journal, slot files and delta go there;
+     file, plan, journal, model copies and delta go there;
    - `business-context.md` stays the **task's**, at `notes/PROJECT/TOPIC/TASK/`;
    - the brief is the aspect's `brief.md`, with the task's `issue.md` as context;
    - **the base** is `aspect.json` `base`, else the default branch; the PR
@@ -81,7 +89,7 @@ GATE S ─▶ FRAME ─▶ implement ─▶ verify ─▶ draft PR, CI green ─
      "no_context": false, "no_split": false, "is_aspect": false,
      "split": { "assessed": "<YYYY-MM-DD>", "outcome": "none|split", "reason": "<one line>" },
      "prior_art": "", "context_rounds": [ [ "<question>" ] ], "context_recorded": null,
-     "models": [ { "component": "<slug>", "file": "model-<slug>.md", "slots": 0,
+     "models": [ { "component": "<slug>", "file": "model-<slug>.md",
                    "synced": false, "predicted": false, "folded": false } ],
      "interface": { "form": "surface|decisions|none", "agreed": [ "<line>" ],
                     "deviations": [ { "item": "", "change": "", "reason": "" } ] },
@@ -113,7 +121,11 @@ GATE S ─▶ FRAME ─▶ implement ─▶ verify ─▶ draft PR, CI green ─
    are dropped; a `context_questions` list becomes the one entry of
    `context_rounds`. A record past `frame` with no `split` gets
    `{"outcome": "none", "reason": "task already in flight"}`, one with no
-   `models` gets `[]`, one with no `interface` is not sent back to ask one.
+   `models` gets `[]`, one with no `interface` is not sent back to ask one. A
+   `models` entry with `slots` comes from the `now: ? · after: ?` form: drop the
+   key; still in `frame`, set `synced` and `predicted` to `false` and let the
+   copies replace its slot file; past `frame`, compare and fold its `after`
+   lines as they stand.
 
 4. **Phase**, in this precedence: a `queue.json` in the task's notes dir whose
    `phase` is not `done` (**Phase `queue`**); `phase: assess-split` unless
@@ -138,7 +150,7 @@ GATE S ─▶ FRAME ─▶ implement ─▶ verify ─▶ draft PR, CI green ─
    `assess-split`. Record each in the state file.
 
 6. **Rehydrate** before any phase but a fresh `frame`: the state file, the plan
-   file, `business-context.md`, the slot files, `git status --short` /
+   file, `business-context.md`, the model copies, `git status --short` /
    `git diff`. Say in two lines what the task is doing and where it stopped.
 
 Announce `{project, topic, task, brief_source, phase}` in one line, then run.
@@ -258,8 +270,9 @@ Resumed and `running`:
    `business-context.md` as given now, write a new dated plan (the earlier one
    stays), print the steps added, dropped or changed and record them in its
    Open Questions; reseed `todo`, update `plan` and `planned_at`. A landed
-   commit that touches a model's `paths` reopens that model's prediction for
-   the slots it touches: a stop, as in **Component models**. Nothing moved →
+   commit that touches a model's `paths` reopens that model's prediction: name
+   the sentences it makes untrue, and stop as in **Component models**, keeping
+   my edited copy. Nothing moved →
    one line.
 3. `waiting_on: null`, `phase: implement`.
 
@@ -333,7 +346,7 @@ interface; a model not `predicted` → prediction).
 
    ```
    done when  <observation>
-   models     none | <component>: <n> synced, <n> predicted
+   models     none | <component>: synced, predicted
    interface  none | <n> items agreed
    plan       <file>
    ```
@@ -344,52 +357,61 @@ interface; a model not `predicted` → prediction).
 ## Component models
 
 **Why:** reading a diff and approving it is recognition, and I forget how a
-component works days later (`## problem`). Writing how it works in my own
-words, predicting the change, then comparing with the code is what makes it
-last; the model keeps it across tasks (`## proposal`, `## engineering-base`).
+component works days later (`## problem`). Talking through how it works until I
+can write it down, writing the change into it before the code exists, then
+comparing with the code is what makes it last (`## proposal`,
+`## engineering-base`).
 
 - **Where:** `~/fun_repos/hobby-mimisbrunnr/notes/<project>/models/<component>.md`,
   one per concept (water simulation, terrain rendering), not per directory
-  (`## component`, `## storage-constraints`). Front matter `title`, `created`,
-  `tags: [model]`, `paths:` (repo-relative files and directories, no globs) and
-  `as_of:` (the default-branch commit it was last true for). Sections:
-  `purpose` (a few lines of prose), `entry points`, `data`,
-  `rules — <area>`, `invariants`, `adjacent`, `out` (names only).
-- **A slot** is one line `- <trigger> → <behaviour>` under its section. The
-  trigger uses words from the component's outside — a command and its caller,
-  a field, a condition within the area, a neighbour and what it shares — never
-  a function or step name the model does not already use. `?` is a valid
-  behaviour.
+  (`## component`, `## storage-constraints`). It describes the default branch.
+  Front matter `title`, `created`, `tags: [model]`, `paths:` (repo-relative
+  files and directories, no globs) and `as_of:` (the default-branch commit it
+  was last true for).
+- **Shape:** about a page of prose under headings I choose (`## prose-not-slots`).
+  Two sections hold links (`## links`): `data`, the structs that matter, as
+  `[Name](~/fun_repos/<project>/<file>#Name)`, which `gd` in Helix follows to
+  the declaration; and `adjacent`, the neighbouring models, as
+  `[name](~/fun_repos/hobby-mimisbrunnr/notes/<project>/models/<name>.md)`.
+  I may write only the name: complete the link around it and change nothing
+  else. A struct or model that does not exist yet stays a plain name.
+- **Talking about it** (`## discussion-not-quiz`, `## my-questions-lead`): my
+  questions lead. Answer the one I asked, directly, in prose, with the
+  `file:line` it rests on, and stop there. Never explain what I did not ask
+  about, never answer with a test question, never ask me to fill in a line.
+  Never draft text for the page, not as a suggestion either.
 - **Find it:** the model whose `paths` cover the files the brief points at.
   None → ask once, in one line, whether to start one (`## no-modelled-component`);
-  no → `models: []`. A new or empty model starts with one question alone:
-  *"What is `<component>` for, in a few lines of your own?"*, written verbatim
-  to `purpose`.
-- **Sync (FRAME step 4, a stop):** show `git log --oneline <as_of>..origin/<default> -- <paths>`
-  and any path that no longer exists. Pick 3–5 slots the change will touch —
-  existing lines, or a new slot in the right section — never the whole model.
-  Write them to `model-<component>.md` in the notes dir (front matter
-  `component`, `based_on` = the model's `as_of`): purpose on top, each slot
-  under its section heading as `- <trigger> → now: ? · after: ?`. Print that
-  file (not the model's lines, not the code, not a guess) and ask: *"Write
-  what each does today, in your own words. `?` is a real answer."* My answers
-  go into `now:` verbatim. Then read the code behind each: a match is
-  confirmed with its `file:line`; a mismatch or `?` gets one question about
-  the code at `file:line`, never the answer — one more stop — and my reply
-  replaces the `now`. Record the entry in `models` with `synced: true`.
-- **Prediction (FRAME step 7, a stop):** print the slot file with my `now`
-  lines, plus a new `- <trigger>` for behaviour the change adds (five at most
-  per component), and ask: *"Write what each will do after this change. `?` is
-  a real answer; `same` keeps the now line."* Answers go into `after:`
-  verbatim; `predicted: true`.
+  no → `models: []`.
+- **Sync (FRAME step 4, a stop):**
+  1. On a yes, create the file at once with its front matter and the empty
+     headings `purpose`, `data` and `adjacent` (`## file-at-the-start`). Record
+     the entry in `models`.
+  2. Print the file's full path, the subjects of
+     `git log --oneline <as_of>..origin/<default> -- <paths>` (ten at most, then
+     the count) and any of `paths` that no longer exists. Then ask: *"Which
+     parts are you least sure of? Ask me about those, edit the page when you are
+     ready, and say `done`."* End the turn.
+  3. Answer my questions from the default branch, for as many turns as I take.
+  4. On `done`, read the page, complete its links, and compare the parts this
+     task touches with the code. Say plainly which sentence does not match, what
+     the code does and where; I fix it or say it stands. An old page in the
+     `- <trigger> → …` shape is mine to rewrite; offer it once. Then set `as_of`
+     to the default-branch commit compared against and `synced: true`.
+- **Prediction (FRAME step 7, a stop):** copy the synced page to
+  `model-<component>.md` in the notes dir, and the same again to
+  `model-<component>.base.md` (`## after-is-an-edited-copy`). Print the full
+  path of the first and ask: *"Change this to what will be true once the task is
+  done. Ask me anything first; say `done`, or `same` if nothing changes."* The
+  diff between the two files is my prediction. On `done`, show that diff, judge
+  nothing in it, and set `predicted: true`.
 - **Compare at LAND** (below); verdicts to `model-comparison.md`.
-- **Fold (in `journal`, once merged):** copy each slot into the model as
-  `- <trigger> → <behaviour>` under its section — my `after`, or `now` when it
-  is `same`, never a word of yours — replacing the line with the same trigger.
-  Add touched files missing from `paths`, set `as_of` to the merge commit,
-  `folded: true`. Another task folded since `based_on`: fold onto the file as
-  it is, and where both changed a line keep the newer and list the older in
-  the journal.
+- **Fold (in `journal`, once merged):** the body of `model-<component>.md`
+  replaces the body of the model. When the model no longer equals the base copy,
+  another task folded since: merge the three with `git merge-file`, and a
+  conflict is a stop, because both sides are my words. Complete the links to
+  structs the change added, add touched files missing from `paths`, set `as_of`
+  to the merge commit, `folded: true`.
 
 ______________________________________________________________________
 
@@ -466,17 +488,18 @@ gap; I zoom in on request. `waiting_on: LAND — <pr url>`.
 
 - the PR link and CI state;
 - **what changes**, two or three sentences, for a user, not in files;
-- **my prediction vs the code**, per slot: trigger, my `after`, what the code
-  does in one line at `file:line`, marked `match`, `mismatch` or `?`; for a
-  mismatch or `?`, one question about the code, never the answer. Written to
-  `model-comparison.md` as the same table. `models` empty → `no model`;
+- **my prediction vs the code**, per passage I changed in the model copy: my
+  sentence, what the code does at `file:line`, and `match` or `mismatch`; a
+  mismatch says plainly what differs and why. Behaviour the change has and my
+  copy does not mention is listed too. Written to `model-comparison.md`.
+  `models` empty → `no model`;
 - **choices taken in implement**: each `decisions` entry (`choice` over
   `over`, because `why`), or `none`;
 - **interface deviations**, one line each, or `none` (left out with no
   `interface` or form `none`);
 - **evidence** in one line, plus the CI steps skipped locally;
-- **what needs my decision**, only that: each mismatch or `?` slot (`code` =
-  back to implement, `model` = I rewrite the slot), each choice (`kept` /
+- **what needs my decision**, only that: each mismatch (`code` =
+  back to implement, `model` = I edit the copy, whose full path you print), each choice (`kept` /
   `overruled`), a standards regression and what you tried, a touched `review:`
   standard, what `/comment-pass` declined, every `why: ?`, every `open` item.
   None → `nothing to decide`;
@@ -493,8 +516,8 @@ source of each why and the shape-decision notes; `delta` —
 `/hmml-extract --against <merge-base with origin/<base>>` writes
 `delta-<branch>.hmml` into the notes dir, record `hmml_delta`, show it.
 
-**After my answer:** a slot I rewrite replaces its `after` verbatim, and the
-verdict goes into `model-comparison.md` with my words; a choice's verdict goes
+**After my answer:** a mismatch's verdict goes into `model-comparison.md` with my
+words, and a copy I edited is compared again; a choice's verdict goes
 into `decisions`. A change I ask for runs implement and verify again, folded
 into the commit that owns it (a new commit only when none does), pushed with
 lease, and LAND is printed again. A message edit is a `--fixup=reword:<sha>`.
@@ -512,7 +535,7 @@ print it and stop. A change pushed to the default branch on my word has no PR
 to wait for.
 
 1. **Fold** every `models` entry (**Component models**).
-2. `journal:write` — goal, what changed, evidence, open items, and the slots
+2. `journal:write` — goal, what changed, evidence, open items, and what
    my prediction got wrong.
 3. **In an aspect**, `/task:aspect finish`.
 4. `phase: done`. Marking the task done is mine: `hwt done` refuses while a PR
