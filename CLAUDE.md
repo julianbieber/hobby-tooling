@@ -379,10 +379,14 @@ Implement and verify between them do not stop; a design choice is recorded in
 
 FRAME opens with my **component model**: `notes/<project>/models/<component>.md`
 in the notes repo, a concept rather than a directory, describing the default
-branch only. A task picks 3–5 slots of it into `model-<component>.md` in its
-notes dir; I write what each does now from memory, it is checked against the
-code, I predict what each will do after the change, LAND compares that with the
-code, and on merge my lines are folded back verbatim. The models live in the
+branch only. It is a page of prose, with links to the structs that matter and to
+the neighbouring models. I ask about the parts I am least sure of and bring the
+page up to date, then adjust a copy of it in the task's notes dir to what will be
+true after the change; LAND compares that copy with the code, and on merge it
+becomes the model. It was a list of `now: ? · after: ?` lines first, which read
+as a quiz and were hard to write
+(`notes/hobby-tooling/llm_workflow/understanding_document/business-context.md`).
+The models live in the
 notes because a repo I do not own cannot hold them, and because a task branch
 still open must not change what main is said to do (`## storage-constraints`).
 `notes/<project>/models/` holds no `task.json`, so `hwt` and `hdash` never list
