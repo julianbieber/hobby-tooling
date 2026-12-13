@@ -1,6 +1,7 @@
 //! `path_lsp`: a language server whose one capability is goto-definition on a
 //! filesystem path written anywhere in a buffer, with an optional `:line:col`
-//! suffix, resolved against the buffer's directory and then the workspace root.
+//! or `#Symbol` suffix, resolved against the buffer's directory and then the
+//! workspace root.
 
 use std::collections::HashMap;
 use std::fs;
@@ -28,37 +29,48 @@ impl Backend {
         }
     }
 
-    /// Resolve the path token under the cursor in `uri` to an existing file or
-    /// directory, jumping to the `:line:col` suffix if one is present.
     fn definition_at(&self, uri: &Url, pos: Position) -> Option<Location> {
         let text = self.documents.lock().get(uri).cloned();
-        // Fall back to disk if the editor never sent the document (e.g. a stale
-        // request, or a server that didn't `didOpen`).
         let text = text.or_else(|| {
             uri.to_file_path()
                 .ok()
                 .and_then(|p| fs::read_to_string(p).ok())
         })?;
 
-        let token = path_token_at(&text, pos)?;
-        let (raw, line, col) = split_suffix(&token);
-
         let current_dir = uri
             .to_file_path()
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf));
+        [link_target_at(&text, pos), path_token_at(&text, pos)]
+            .into_iter()
+            .flatten()
+            .find_map(|token| self.locate(&token, current_dir.as_deref()))
+    }
+
+    fn locate(&self, token: &str, current_dir: Option<&Path>) -> Option<Location> {
+        let (path, symbol) = match token.split_once('#') {
+            Some((path, symbol)) => (path, Some(symbol)),
+            None => (token, None),
+        };
+        let (raw, line, col) = split_suffix(path);
+        if raw.is_empty() {
+            return None;
+        }
         let target = resolve(
             raw,
-            current_dir.as_deref(),
+            current_dir,
             self.workspace_root.get().map(PathBuf::as_path),
         )?;
 
         let target_uri = Url::from_file_path(&target).ok()?;
-        // Editor positions are 0-based; path suffixes are 1-based.
-        let position = Position {
+        let declared = symbol.and_then(|name| {
+            let source = fs::read_to_string(&target).ok()?;
+            declaration_of(&source, name)
+        });
+        let position = declared.unwrap_or(Position {
             line: line.map(|l| l.saturating_sub(1)).unwrap_or(0),
             character: col.map(|c| c.saturating_sub(1)).unwrap_or(0),
-        };
+        });
         Some(Location {
             uri: target_uri,
             range: Range {
@@ -67,6 +79,54 @@ impl Backend {
             },
         })
     }
+}
+
+fn declaration_of(source: &str, name: &str) -> Option<Position> {
+    const KEYWORDS: [&str; 9] = [
+        "struct", "enum", "union", "trait", "type", "fn", "const", "static", "mod",
+    ];
+    source.lines().enumerate().find_map(|(index, line)| {
+        if line.trim_start().starts_with("//") {
+            return None;
+        }
+        let words: Vec<&str> = line
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let declares = words.windows(2).any(
+            |pair| matches!(pair, [keyword, word] if KEYWORDS.contains(keyword) && *word == name),
+        );
+        if !declares {
+            return None;
+        }
+        let (before, _) = line.split_once(name)?;
+        Some(Position {
+            line: u32::try_from(index).ok()?,
+            character: u32::try_from(before.chars().count()).ok()?,
+        })
+    })
+}
+
+fn link_target_at(text: &str, pos: Position) -> Option<String> {
+    let line = text.lines().nth(usize::try_from(pos.line).ok()?)?;
+    let cursor = usize::try_from(pos.character).ok()?;
+    let mut offset = 0;
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once('[') {
+        let start = offset + before.chars().count();
+        if let Some((label, tail)) = after.split_once("](")
+            && !label.contains('[')
+            && let Some((target, _)) = tail.split_once(')')
+        {
+            let end = start + label.chars().count() + target.chars().count() + 3;
+            if (start..=end).contains(&cursor) {
+                return Some(target.to_string());
+            }
+        }
+        offset = start + 1;
+        rest = after;
+    }
+    None
 }
 
 /// Walk left and right from the cursor over path-like characters, returning the
@@ -97,7 +157,7 @@ fn path_token_at(text: &str, pos: Position) -> Option<String> {
 }
 
 fn is_path_char(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '/' | '.' | '-' | '_' | '~' | '@' | '+' | ':')
+    c.is_alphanumeric() || matches!(c, '/' | '.' | '-' | '_' | '~' | '@' | '+' | ':' | '#')
 }
 
 /// Split a `path:line:col` token into its path and optional 1-based line/column.
@@ -370,5 +430,51 @@ mod tests {
     fn resolve_missing_is_none() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(resolve("nope.txt", Some(dir.path()), None), None);
+    }
+
+    #[test]
+    fn cursor_anywhere_in_a_markdown_link_yields_its_target() {
+        let text = "a [`Wind`](src/sim.rs#Wind) and [other](b.md)";
+        for character in [2, 5, 15, 26] {
+            assert_eq!(
+                link_target_at(text, pos(0, character)).as_deref(),
+                Some("src/sim.rs#Wind")
+            );
+        }
+        assert_eq!(link_target_at(text, pos(0, 29)), None);
+        assert_eq!(link_target_at(text, pos(0, 34)).as_deref(), Some("b.md"));
+    }
+
+    #[test]
+    fn declaration_skips_uses_comments_and_longer_names() {
+        let source =
+            "// struct Wind\nuse a::Wind;\nstruct WindField;\n    pub(crate) struct Wind {\n";
+        assert_eq!(declaration_of(source, "Wind"), Some(pos(3, 22)));
+        assert_eq!(declaration_of(source, "Gone"), None);
+    }
+
+    fn jump(text: &str, character: u32) -> Option<Position> {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("sim.rs"), "\npub struct Wind;\n").unwrap();
+        let doc = dir.path().join("model.md");
+        fs::write(&doc, text).unwrap();
+        Backend::new()
+            .definition_at(&Url::from_file_path(doc).unwrap(), pos(0, character))
+            .map(|location| location.range.start)
+    }
+
+    #[test]
+    fn symbol_link_jumps_to_the_declaration() {
+        assert_eq!(jump("[Wind](sim.rs#Wind)", 2), Some(pos(1, 11)));
+    }
+
+    #[test]
+    fn unknown_symbol_opens_the_top_of_the_file() {
+        assert_eq!(jump("[Gone](sim.rs#Gone)", 2), Some(pos(0, 0)));
+    }
+
+    #[test]
+    fn heading_marker_is_not_a_path() {
+        assert_eq!(jump("# Wind", 0), None);
     }
 }
