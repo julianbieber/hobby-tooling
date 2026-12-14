@@ -43,6 +43,7 @@ mcps/{just-mcp, lsp-mcp, tree-extract}/   # vendored from the work checkout
 tools/hdash/                          # the work dashboard and htab, the Claude-mode overview pane (ratatui)
 tools/hatlas/                         # a Bevy app's linked HTML atlas, from rustdoc JSON
 tools/{hresearch, hlib}/              # the research CLI and its lib, and the research library TUI
+tools/hmap/                           # repo maps: pages with diagrams, code links into hx, concepts Claude expands
 ```
 
 ## An issue is a notes file, because these repos have one author

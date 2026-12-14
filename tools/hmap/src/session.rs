@@ -1,0 +1,281 @@
+//! The zellij session a map is explored in: the page in one tab, Claude in a second,
+//! and at most one hx pane beside the page.
+
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::map::Place;
+
+const ESCAPE: &str = "27";
+const CTRL_S: &str = "19";
+const ENTER: &str = "13";
+const SETTLE: Duration = Duration::from_millis(150);
+const LONGEST_NAME: usize = 40;
+
+fn zellij(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("zellij")
+        .args(args)
+        .output()
+        .map_err(|e| format!("zellij: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        let error = String::from_utf8_lossy(&out.stderr);
+        Err(format!("zellij: {}", error.trim()))
+    }
+}
+
+fn detached(args: &[&str]) -> Command {
+    let mut command = Command::new("zellij");
+    command
+        .args(args)
+        .env_remove("ZELLIJ")
+        .env_remove("ZELLIJ_SESSION_NAME")
+        .env_remove("ZELLIJ_PANE_ID");
+    command
+}
+
+fn session_name(dir: &Path) -> String {
+    let base = dir.file_name().and_then(|n| n.to_str()).unwrap_or("root");
+    let safe = |c: char| {
+        if c.is_alphanumeric() || "-_".contains(c) {
+            c
+        } else {
+            '-'
+        }
+    };
+    let name: String = base.chars().map(safe).take(LONGEST_NAME).collect();
+    format!("hmap-{name}")
+}
+
+fn is_live(session: &str) -> Option<bool> {
+    let list = zellij(&["list-sessions", "--no-formatting"]).ok()?;
+    let line = list
+        .lines()
+        .find(|l| l.split_whitespace().next() == Some(session))?;
+    Some(!line.contains("EXITED"))
+}
+
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+fn layout(program: &str, dir: &str, location: &str, guide: &str) -> String {
+    let [program, dir, location, guide] = [program, dir, location, guide].map(quoted);
+    format!(
+        "layout {{
+    default_tab_template {{
+        children
+        pane size=1 borderless=true {{
+            plugin location=\"compact-bar\"
+        }}
+    }}
+    tab name=\"map\" focus=true {{
+        pane name=\"map\" cwd={dir} command={program} {{
+            args \"view\" {dir} \"--map\" {location}
+        }}
+    }}
+    tab name=\"claude\" {{
+        pane name=\"claude\" cwd={dir} command=\"chobby\" {{
+            args \"--add-dir\" {location} \"--append-system-prompt\" {guide}
+        }}
+    }}
+}}
+"
+    )
+}
+
+/// Puts this terminal in the session for `dir`, creating it when absent. Inside another
+/// zellij session the client is switched over; anywhere else this process is replaced.
+/// Returns only on error or after switching. A running session for another directory of
+/// the same name, or another map, is an error.
+pub fn enter(dir: &Path, location: &Path, guide: &str) -> Result<(), String> {
+    let text = |path: &Path| {
+        path.to_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("{} is not valid UTF-8", path.display()))
+    };
+    let (dir_text, location_text) = (text(dir)?, text(location)?);
+    let session = session_name(dir);
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("hmap");
+    let shown = runtime.join(format!("{session}.shows"));
+    let shows = format!("{dir_text}\n{location_text}\n");
+    let state = is_live(&session);
+    if state == Some(true) {
+        let running = std::fs::read_to_string(&shown).unwrap_or_default();
+        if running != shows {
+            let mut lines = running.lines();
+            return Err(format!(
+                "the session {session} is already open on {} with the map {}; end it with: \
+                 zellij delete-session --force {session}",
+                lines.next().unwrap_or("another directory"),
+                lines.next().unwrap_or("?"),
+            ));
+        }
+    } else {
+        if state == Some(false) {
+            zellij(&["delete-session", &session])?;
+        }
+        let program = std::env::current_exe().map_err(|e| format!("own path: {e}"))?;
+        let file = runtime.join(format!("{session}.kdl"));
+        let failed = |e: std::io::Error| format!("{}: {e}", runtime.display());
+        std::fs::create_dir_all(&runtime).map_err(failed)?;
+        let rendered = layout(&text(&program)?, &dir_text, &location_text, guide);
+        std::fs::write(&file, rendered).map_err(failed)?;
+        std::fs::write(&shown, shows).map_err(failed)?;
+        let made = detached(&[
+            "attach",
+            "--create-background",
+            &session,
+            "options",
+            "--default-layout",
+            &text(&file)?,
+        ])
+        .output()
+        .map_err(|e| format!("zellij: {e}"))?;
+        if !made.status.success() {
+            let error = String::from_utf8_lossy(&made.stderr);
+            return Err(format!("zellij: {}", error.trim()));
+        }
+    }
+    match std::env::var("ZELLIJ_SESSION_NAME") {
+        Ok(current) if current == session => Err(format!("already in the session {session}")),
+        Ok(_) => zellij(&["action", "switch-session", &session]).map(|_| ()),
+        Err(_) => {
+            let error = detached(&["attach", &session]).exec();
+            Err(format!("zellij: {error}"))
+        }
+    }
+}
+
+fn panes() -> Result<Vec<Value>, String> {
+    if std::env::var_os("ZELLIJ_PANE_ID").is_none() {
+        return Err("not inside a zellij session; start it with `hmap <dir> --map <dir>`".into());
+    }
+    let json = zellij(&["action", "list-panes", "-a", "--json"])?;
+    serde_json::from_str(&json).map_err(|e| format!("zellij list-panes: {e}"))
+}
+
+fn runs(pane: &Value, program: &str) -> bool {
+    [
+        "/terminal_command",
+        "/pane_command",
+        "/command_state/running/command/text",
+    ]
+    .into_iter()
+    .filter_map(|field| pane.pointer(field)?.as_str())
+    .filter_map(|command| command.split_whitespace().next())
+    .any(|p| Path::new(p).file_name().is_some_and(|name| name == program))
+}
+
+fn is_running_terminal(pane: &Value) -> bool {
+    pane.get("is_plugin").and_then(Value::as_bool) == Some(false)
+        && pane.get("exited").and_then(Value::as_bool) != Some(true)
+}
+
+fn pane_id(pane: &Value) -> Option<String> {
+    Some(format!("terminal_{}", pane.get("id")?.as_u64()?))
+}
+
+fn hx_beside(panes: &[Value], own: u64) -> Option<String> {
+    let mut terminals = panes.iter().filter(|p| is_running_terminal(p));
+    let tab = terminals
+        .clone()
+        .find(|p| p.get("id").and_then(Value::as_u64) == Some(own))?
+        .get("tab_id")?;
+    let hx = terminals.find(|p| p.get("tab_id") == Some(tab) && runs(p, "hx"))?;
+    pane_id(hx)
+}
+
+/// Opens `place` in the hx pane of this pane's tab and focuses it, or in a new pane to
+/// the right when the tab has none.
+pub fn open_in_hx(place: &Place) -> Result<(), String> {
+    let panes = panes()?;
+    let own = std::env::var("ZELLIJ_PANE_ID")
+        .ok()
+        .and_then(|id| id.parse().ok())
+        .ok_or("ZELLIJ_PANE_ID is not a pane number")?;
+    let position = format!("{}:{}:{}", place.path.display(), place.line, place.column);
+    let Some(hx) = hx_beside(&panes, own) else {
+        zellij(&[
+            "action",
+            "new-pane",
+            "--direction",
+            "right",
+            "--close-on-exit",
+            "--name",
+            "hx",
+            "--",
+            "hx",
+            &position,
+        ])?;
+        return Ok(());
+    };
+    zellij(&["action", "write", "-p", &hx, ESCAPE])?;
+    std::thread::sleep(SETTLE);
+    let command = format!(":open {}", quoted_argument(&position));
+    zellij(&["action", "write-chars", "-p", &hx, &command])?;
+    zellij(&["action", "write", "-p", &hx, ENTER])?;
+    zellij(&["action", "focus-pane-id", &hx])?;
+    Ok(())
+}
+
+fn quoted_argument(text: &str) -> String {
+    if text.contains(char::is_whitespace) {
+        format!("'{}'", text.replace('\'', "''"))
+    } else {
+        text.to_string()
+    }
+}
+
+/// Sends `message` to the session's Claude as a prompt. A busy Claude takes it up after
+/// its current turn, and a prompt half typed there is kept.
+pub fn ask_claude(message: &str) -> Result<(), String> {
+    let panes = panes()?;
+    let claude = panes
+        .iter()
+        .filter(|p| is_running_terminal(p) && (runs(p, "chobby") || runs(p, "claude")))
+        .find_map(pane_id)
+        .ok_or("this session has no running Claude pane")?;
+    zellij(&["action", "write", "-p", &claude, CTRL_S])?;
+    std::thread::sleep(SETTLE);
+    zellij(&["action", "paste", "-p", &claude, message])?;
+    std::thread::sleep(SETTLE);
+    zellij(&["action", "write", "-p", &claude, ENTER])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_running_hx_of_the_same_tab_is_used() {
+        let pane = |id: u64, tab: u64, command: &str, exited: bool| {
+            serde_json::json!({"id": id, "is_plugin": false, "tab_id": tab,
+                "exited": exited, "pane_command": command})
+        };
+        let map = pane(0, 0, "hmap view", false);
+        let elsewhere = pane(1, 1, "hx /a", false);
+        let exited = pane(2, 0, "hx /a", true);
+        let beside = pane(3, 0, "/home/u/.cargo/bin/hx /a", false);
+        let mut panes = vec![map, elsewhere, exited];
+        assert_eq!(hx_beside(&panes, 0), None);
+        panes.push(beside);
+        assert_eq!(hx_beside(&panes, 0), Some("terminal_3".to_string()));
+    }
+
+    #[test]
+    fn a_session_name_is_short_and_has_no_special_characters() {
+        assert_eq!(session_name(Path::new("/a/my repo.rs")), "hmap-my-repo-rs");
+        let long = format!("/a/{}", "x".repeat(90));
+        assert_eq!(session_name(Path::new(&long)).len(), 5 + LONGEST_NAME);
+    }
+}

@@ -153,6 +153,7 @@ if command -v hdash >/dev/null 2>&1; then ok "hdash built"; else warn "hdash not
 if command -v htab >/dev/null 2>&1; then ok "htab built"; else warn "htab not built (the Claude-mode overview pane)" "just install-dash"; fi
 if command -v hatlas >/dev/null 2>&1; then ok "hatlas built"; else warn "hatlas not built" "just install-atlas"; fi
 if command -v hlib >/dev/null 2>&1; then ok "hlib built"; else warn "hlib not built (the research library)" "just install-hlib"; fi
+if command -v hmap >/dev/null 2>&1; then ok "hmap built"; else warn "hmap not built (the repo map viewer)" "just install-hmap"; fi
 # The two dashboards hdash replaces. Reported so a machine that installed them before the
 # merge is told to reclaim the names, rather than silently keeping two stale binaries.
 for b in hwt-overview hgh-issues; do
