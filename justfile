@@ -59,6 +59,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "    just install-dash      the hdash work dashboard (Rust build)"
     @echo "    just install-atlas     the Bevy app atlas (Rust build)"
     @echo "    just install-hlib      the research library TUI (Rust build)"
+    @echo "    just install-hmap      the repo map viewer (Rust build)"
     @echo "    just install-mml       forked HMML language server (Rust build)"
     @echo "    just install-struct    HSTRUCT structure checker + server (Rust build)"
     @echo "    just install-research  .hresearch link-opening language server (Rust build)"
@@ -71,7 +72,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "════════════════════════════════════════════════════════════════"
 
 # Bootstrap plus every optional Rust build and the MCP servers.
-bootstrap-full: bootstrap install-mcps install-dash install-atlas install-hlib install-mml install-struct install-research install-lsps
+bootstrap-full: bootstrap install-mcps install-dash install-atlas install-hlib install-hmap install-mml install-struct install-research install-lsps
     @echo "Full install done. Still need: chobby, then /login."
 
 # Say so when invoked from a worktree — the install still targets the main checkout,
@@ -325,6 +326,10 @@ install-hresearch:
 install-hlib:
     cd tools/hlib && cargo install --path .
 
+# Repo maps in the terminal: diagrams, code links that open in hx, concepts Claude expands
+install-hmap:
+    cd tools/hmap && cargo install --path . --locked
+
 # `lsps/` vendors four servers that used to be buildable only from the work checkout,
 # which left a hobby-only machine unable to install them at all. They keep their
 # original binary names on purpose: there is one Helix and one languages.toml across
@@ -414,6 +419,7 @@ test:
     cd tools/hdash && cargo test --workspace --locked
     cd tools/hatlas && cargo test --locked
     cd tools/hlib && cargo test --locked
+    cd tools/hmap && cargo test --locked
     bash scripts/test-aspect-state.sh
 
 # ---------------------------------------------------------------------------
