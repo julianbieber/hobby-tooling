@@ -119,6 +119,14 @@ for pair in "bin/zj-notes:$HOME/.local/bin/zj-notes" \
     fi
 done
 
+if command -v leftwm >/dev/null 2>&1; then
+    if [ "$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/leftwm/themes/current")" = "$(readlink -f "$HERE/../dotfiles/leftwm/forest")" ]; then
+        ok "leftwm theme linked, from this checkout"
+    else
+        warn "leftwm theme resolves outside this checkout" "just install-theme"
+    fi
+fi
+
 echo ""
 echo "Repos"
 [ -d "$NOTES/.git" ] && ok "notes repo at $NOTES" || bad "notes repo missing" "just clone-notes"

@@ -31,6 +31,7 @@ Consequences, all of which make this tooling smaller than its work counterpart:
 dotfiles/
   nushell/{hwt.nu, hcdev.nu}          # symlinked into ~/.config/nushell/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
+  leftwm/forest/                      # the leftwm theme, linked as ~/.config/leftwm/themes/current
   claude-md/                          # symlinked into ~/.claude-hobby/ and ~/fun_worktrees/
 bin/{chobby, haspect, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/

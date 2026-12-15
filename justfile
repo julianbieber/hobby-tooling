@@ -64,6 +64,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "    just install-struct    HSTRUCT structure checker + server (Rust build)"
     @echo "    just install-research  .hresearch link-opening language server (Rust build)"
     @echo "    just install-lsps      the hobby language servers Helix references"
+    @echo "    just install-theme     the leftwm theme"
     @echo ""
     @echo "hx itself, its grammars and its config are installed from the Helix"
     @echo "checkout:  just install   (run there, not here)"
@@ -248,6 +249,10 @@ install-shell: _root-notice
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/notes-task.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/hlib.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-notes" "{{BIN_DIR}}/zj-notes"
+
+# The leftwm theme, as the one leftwm starts; takes effect at the next login or leftwm reload
+install-theme: _root-notice
+    @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/leftwm/forest" "$HOME/.config/leftwm/themes/current"
 
 # Add `use hwt.nu *` / `use hcdev.nu *` to config.nu (idempotent)
 wire-nushell:
