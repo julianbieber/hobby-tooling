@@ -1,5 +1,5 @@
-//! The viewer: one page on the screen, moving through what can be selected on it, and
-//! the field that asks Claude for a further page.
+//! The viewer: one page on the screen, moving through what can be selected on it, the
+//! lists to jump from, and the field that asks Claude for a further page.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -20,7 +20,8 @@ use crate::diagram::wrap;
 use crate::expand::Request;
 use crate::layout::{Item, Kind, Layout, Look, lay_out};
 use crate::map::{INDEX, Map};
-use crate::page::Target;
+use crate::page::{Block as PageBlock, Target};
+use crate::pick::{Choice, Outcome, Picker};
 use crate::session;
 
 const RELOAD: Duration = Duration::from_secs(1);
@@ -31,6 +32,13 @@ struct Spot {
     page: String,
     selected: Option<usize>,
     scroll: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum List {
+    Sections,
+    Pages,
+    Names,
 }
 
 type Fingerprint = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
@@ -44,6 +52,7 @@ struct App {
     pending: Vec<Request>,
     ready: Option<String>,
     field: Option<(String, String)>,
+    list: Option<(List, Picker)>,
     status: Option<String>,
     layout: Layout,
     area: Rect,
@@ -81,6 +90,7 @@ impl App {
             pending: Vec::new(),
             ready: None,
             field: None,
+            list: None,
             status: None,
             layout: Layout::default(),
             area: Rect::default(),
@@ -99,11 +109,13 @@ impl App {
                     Event::Paste(text) => {
                         if let Some((_, typed)) = &mut self.field {
                             typed.push_str(&text);
+                        } else if let Some((_, picker)) = &mut self.list {
+                            picker.add(&text);
                         }
                     }
                     Event::Mouse(mouse) => match mouse.kind {
-                        MouseEventKind::ScrollDown => self.scroll(3),
-                        MouseEventKind::ScrollUp => self.scroll(-3),
+                        MouseEventKind::ScrollDown => self.wheel(true),
+                        MouseEventKind::ScrollUp => self.wheel(false),
                         MouseEventKind::Down(MouseButton::Left) => {
                             self.click(mouse.column, mouse.row);
                         }
@@ -142,6 +154,7 @@ impl App {
                 self.map = map;
                 self.seen = now;
                 self.take_ready();
+                self.refresh_list();
             }
             Err(message) => self.status = Some(message),
         }
@@ -167,6 +180,17 @@ impl App {
             self.field_key(key.code, control);
             return;
         }
+        if let Some((_, picker)) = &mut self.list {
+            match picker.key(key.code, control) {
+                Outcome::Open => {}
+                Outcome::Closed => self.list = None,
+                Outcome::Picked(choice) => {
+                    self.list = None;
+                    self.jump(&choice.page, choice.item);
+                }
+            }
+            return;
+        }
         self.status = None;
         let page = isize::from(i16::try_from(self.area.height).unwrap_or(20)) - 2;
         match key.code {
@@ -182,6 +206,9 @@ impl App {
             KeyCode::Char('g') | KeyCode::Home => self.scroll(isize::MIN / 2),
             KeyCode::Char('G') | KeyCode::End => self.scroll(isize::MAX / 2),
             KeyCode::Char('e') => self.begin_field(),
+            KeyCode::Char('s') => self.open_list(List::Sections),
+            KeyCode::Char('p') => self.open_list(List::Pages),
+            KeyCode::Char('S') => self.open_list(List::Names),
             KeyCode::Char('n') => {
                 if let Some(name) = self.ready.take() {
                     self.go_to(&name);
@@ -231,6 +258,128 @@ impl App {
             Some(concept) => self.field = Some((concept, String::new())),
             None => self.status = Some("select a heading or a box to expand".to_string()),
         }
+    }
+
+    fn open_list(&mut self, list: List) {
+        let choices = self.choices(list);
+        if choices.is_empty() {
+            let nothing = match list {
+                List::Sections => "this page has no sections",
+                List::Pages => "this map has no pages yet",
+                List::Names => "no page links to a name in the code",
+            };
+            self.status = Some(nothing.to_string());
+        } else {
+            self.list = Some((list, Picker::new(choices)));
+        }
+    }
+
+    fn refresh_list(&mut self) {
+        if let Some((list, mut picker)) = self.list.take() {
+            picker.refresh(self.choices(list));
+            self.list = Some((list, picker));
+        }
+    }
+
+    fn choices(&self, list: List) -> Vec<Choice> {
+        match list {
+            List::Sections => self.sections(),
+            List::Pages => self.pages(),
+            List::Names => self.names(),
+        }
+    }
+
+    fn sections(&self) -> Vec<Choice> {
+        let page = self.map.pages.get(&self.at.page);
+        let levels = page
+            .into_iter()
+            .flat_map(|p| &p.blocks)
+            .filter_map(|b| match b {
+                PageBlock::Heading { level, .. } => Some(*level),
+                _ => None,
+            });
+        let layout = self.laid_out(&self.at.page);
+        let items = layout.items.iter().enumerate();
+        items
+            .filter(|(_, item)| item.kind == Kind::Heading)
+            .zip(levels)
+            .map(|((index, item), level)| Choice {
+                label: item.concept.clone().unwrap_or_default(),
+                detail: if level > 2 { "▸" } else { "■" }.to_string(),
+                page: self.at.page.clone(),
+                item: Some(index),
+            })
+            .collect()
+    }
+
+    fn pages(&self) -> Vec<Choice> {
+        let mut choices: Vec<Choice> = self
+            .map
+            .pages
+            .iter()
+            .map(|(name, page)| Choice {
+                label: page.title.clone(),
+                detail: match &page.expands {
+                    Some(e) => format!("{name}.md, expands {}", e.concept),
+                    None => format!("{name}.md"),
+                },
+                page: name.clone(),
+                item: None,
+            })
+            .collect();
+        choices.sort_by_key(|c| (c.page != INDEX, c.label.to_lowercase()));
+        choices
+    }
+
+    fn names(&self) -> Vec<Choice> {
+        let mut choices: Vec<Choice> = Vec::new();
+        for (name, page) in &self.map.pages {
+            for (index, item) in self.laid_out(name).items.into_iter().enumerate() {
+                let Kind::Link(Target::Code {
+                    path,
+                    name: Some(label),
+                }) = item.kind
+                else {
+                    continue;
+                };
+                let section = item.concept.map(|c| format!(" › {c}")).unwrap_or_default();
+                let detail = format!("{path}, {}{section}", page.title);
+                let known = |c: &Choice| c.page == *name && c.label == label && c.detail == detail;
+                if !choices.iter().any(known) {
+                    choices.push(Choice {
+                        label,
+                        detail,
+                        page: name.clone(),
+                        item: Some(index),
+                    });
+                }
+            }
+        }
+        choices.sort_by_key(|c| c.label.to_lowercase());
+        choices
+    }
+
+    fn jump(&mut self, page: &str, item: Option<usize>) {
+        if page != self.at.page {
+            self.go_to(page);
+            if self.at.page != page {
+                return;
+            }
+            self.lay_out();
+        } else if item.is_some() {
+            self.back.push(self.at.clone());
+        }
+        let Some((index, target)) = item.and_then(|i| Some((i, self.layout.items.get(i)?))) else {
+            return;
+        };
+        let above = match target.kind {
+            Kind::Heading => 1,
+            _ => usize::from(self.area.height) / 3,
+        };
+        let row = target.first_row.saturating_sub(above);
+        self.at.selected = Some(index);
+        self.at.scroll = 0;
+        self.scroll(isize::try_from(row).unwrap_or(0));
     }
 
     fn visible(&self, item: &Item) -> bool {
@@ -305,8 +454,15 @@ impl App {
         self.at.scroll = self.at.scroll.saturating_add_signed(by).min(last);
     }
 
+    fn wheel(&mut self, down: bool) {
+        match &mut self.list {
+            Some((_, picker)) => picker.step(down),
+            None => self.scroll(if down { 3 } else { -3 }),
+        }
+    }
+
     fn click(&mut self, column: u16, row: u16) {
-        if self.field.is_some() {
+        if self.field.is_some() || self.list.is_some() {
             return;
         }
         let Some(y) = row.checked_sub(self.area.y).map(usize::from) else {
@@ -355,13 +511,8 @@ impl App {
                 let heading = self.layout.items.iter().position(|i| {
                     i.kind == Kind::Heading && i.concept.as_deref() == Some(name.as_str())
                 });
-                match heading.and_then(|h| Some((h, self.layout.items.get(h)?.first_row))) {
-                    Some((index, row)) => {
-                        self.back.push(self.at.clone());
-                        self.at.selected = Some(index);
-                        self.at.scroll = 0;
-                        self.scroll(isize::try_from(row.saturating_sub(1)).unwrap_or(0));
-                    }
+                match heading {
+                    Some(_) => self.jump(&self.at.page.clone(), heading),
                     None => self.status = Some(format!("no section on {name} yet; e expands it")),
                 }
             }
@@ -453,12 +604,19 @@ impl App {
             frame.render_widget(Clear, field);
             frame.render_widget(Paragraph::new(text).block(block), field);
         }
+        if let Some((list, picker)) = &self.list {
+            draw_list(frame, body, *list, picker);
+        }
         frame.render_widget(self.footer(), footer);
     }
 
-    fn lay_out(&mut self) {
+    fn laid_out(&self, page: &str) -> Layout {
         let width = usize::from(self.area.width);
-        self.layout = lay_out(&self.map, &self.at.page, &self.pending, width);
+        lay_out(&self.map, page, &self.pending, width)
+    }
+
+    fn lay_out(&mut self) {
+        self.layout = self.laid_out(&self.at.page);
         self.at.selected = self.at.selected.filter(|i| *i < self.layout.items.len());
         self.scroll(0);
     }
@@ -471,7 +629,18 @@ impl App {
         if self.field.is_some() {
             return Line::styled(" enter ask Claude · esc cancel · ctrl-u clear", dim);
         }
-        let keys = " ü/ä move · # follow · ö back · e expand · space/Ä/Ü scroll · q quit";
+        if self.list.is_some() {
+            return Line::styled(" type to filter · ↑/↓ move · enter jump · esc close", dim);
+        }
+        if !self.map.pages.contains_key(&self.at.page) {
+            let missing = format!(
+                " {}.md is not written yet; Claude works on it, or waits for your answer, in the claude tab · q quit",
+                self.at.page
+            );
+            return Line::styled(missing, dim);
+        }
+        let keys = " ü/ä move · # follow · ö back · e expand · s sections · p pages · S names · \
+                    space scroll · q quit";
         match &self.ready {
             Some(name) => Line::from(vec![
                 Span::styled(
@@ -483,6 +652,60 @@ impl App {
             None => Line::styled(keys, dim),
         }
     }
+}
+
+fn draw_list(frame: &mut Frame, body: Rect, list: List, picker: &Picker) {
+    let title = match list {
+        List::Sections => " Sections ",
+        List::Pages => " Pages ",
+        List::Names => " Names in the code ",
+    };
+    let width = body.width.saturating_sub(4).min(100);
+    let height = body.height.saturating_sub(2).min(24);
+    let area = Rect {
+        x: body.x + (body.width - width) / 2,
+        y: body.y + (body.height - height) / 2,
+        width,
+        height,
+    };
+    let (shown, selected) = picker.window(usize::from(height.saturating_sub(3)).max(1));
+    let widest = shown.iter().map(|c| c.label.chars().count()).max();
+    let mut lines = vec![Line::styled(
+        format!("{}█", picker.typed()),
+        Style::new().fg(Color::Yellow),
+    )];
+    if shown.is_empty() {
+        lines.push(Line::styled(
+            "nothing matches",
+            style(Look::Dim, false, false),
+        ));
+    }
+    for (row, choice) in shown.into_iter().enumerate() {
+        let label = Span::styled(
+            choice.label.clone(),
+            style(Look::Bold, false, false).patch(if row == selected {
+                Style::new().add_modifier(Modifier::REVERSED)
+            } else {
+                Style::new()
+            }),
+        );
+        let detail = Span::styled(choice.detail.clone(), style(Look::Dim, false, false));
+        let pad = widest.unwrap_or(0) - choice.label.chars().count() + 2;
+        lines.push(match list {
+            List::Sections => Line::from(vec![
+                Span::raw(if choice.detail == "▸" { "  " } else { "" }),
+                detail,
+                Span::raw(" "),
+                label,
+            ]),
+            _ => Line::from(vec![label, Span::raw(" ".repeat(pad)), detail]),
+        });
+    }
+    let block = Block::bordered()
+        .title(title)
+        .border_style(Style::new().fg(Color::Yellow));
+    frame.render_widget(Clear, area);
+    frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
 fn style(look: Look, selected: bool, joined: bool) -> Style {
@@ -587,6 +810,59 @@ see [[more]]
             furthest += 1;
         }
         assert_eq!(concept(&app), Some("End"));
+    }
+
+    fn pick(app: &mut App, keys: &str) {
+        press(app, keys);
+        app.key(KeyEvent::from(KeyCode::Enter));
+        app.lay_out();
+    }
+
+    #[test]
+    fn a_section_is_jumped_to_from_the_list_and_left_again() {
+        let mut app = app(PAGE);
+        pick(&mut app, "scit");
+        assert_eq!(app.selected().map(|i| &i.kind), Some(&Kind::Heading));
+        assert_eq!(concept(&app), Some("Cities"));
+        press(&mut app, "ö");
+        assert_eq!(app.at.selected, None);
+    }
+
+    #[test]
+    fn a_name_leads_to_its_link_on_another_page() {
+        let mut app = app(PAGE);
+        let source = "## Wind\n[a](src/a.rs) [b](src/a.rs#Gust) [again](src/a.rs#Gust)";
+        let page = Page::parse("more", source);
+        app.map.pages.insert("more".to_string(), page);
+        assert_eq!(app.names().len(), 1);
+        pick(&mut app, "Sgust");
+        assert_eq!(app.at.page, "more");
+        assert_eq!(app.at.selected, Some(2));
+        press(&mut app, "ö");
+        assert_eq!(app.at.page, "index");
+    }
+
+    #[test]
+    fn the_first_page_leads_the_list_of_pages() {
+        let mut app = app(PAGE);
+        app.map
+            .pages
+            .insert("a".to_string(), Page::parse("a", "## A"));
+        let pages: Vec<String> = app.pages().into_iter().map(|c| c.page).collect();
+        assert_eq!(pages, ["index", "a", "more"]);
+        pick(&mut app, "pmore");
+        assert_eq!(app.at.page, "more");
+    }
+
+    #[test]
+    fn a_map_without_pages_is_empty_until_the_first_one_is_there() {
+        let mut app = App::new(Map::default());
+        press(&mut app, "äe#spS");
+        assert!(app.layout.rows.is_empty() && app.list.is_none());
+        let page = Page::parse(INDEX, PAGE);
+        app.map.pages.insert(INDEX.to_string(), page);
+        app.lay_out();
+        assert!(!app.layout.rows.is_empty());
     }
 
     #[test]

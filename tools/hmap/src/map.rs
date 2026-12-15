@@ -26,12 +26,8 @@ pub struct Place {
 }
 
 impl Map {
-    /// Reads every page at `location`. Fails when there is no index page.
+    /// Reads every page at `location`, which may have none yet.
     pub fn load(dir: &Path, location: &Path) -> Result<Self, String> {
-        let index = location.join(format!("{INDEX}.md"));
-        if !index.is_file() {
-            return Err(format!("no map here: {} does not exist", index.display()));
-        }
         let failed = |e: std::io::Error| format!("{}: {e}", location.display());
         let mut pages = BTreeMap::new();
         for entry in std::fs::read_dir(location).map_err(failed)? {
@@ -101,11 +97,14 @@ impl Map {
             .collect()
     }
 
-    /// Everything on the pages that does not hold: links that lead nowhere, diagrams
-    /// that cannot be drawn, and expansions of a concept that is not there. One line
-    /// each, led by the page and, where there is one, the line.
+    /// Everything that does not hold: a missing index page, links that lead nowhere,
+    /// diagrams that cannot be drawn, and expansions of a concept that is not there. One
+    /// line each, led by the page and, where there is one, the line.
     pub fn check(&self) -> Vec<String> {
         let mut found = Vec::new();
+        if !self.pages.contains_key(INDEX) {
+            found.push(format!("{INDEX}.md: does not exist"));
+        }
         for (name, page) in &self.pages {
             for (line, message) in &page.faults {
                 found.push(format!("{name}.md:{line}: {message}"));
@@ -200,6 +199,13 @@ mod tests {
         ];
         assert_eq!(map.check(), expected);
         assert_eq!(map.expansions("index", "Cities").len(), 1);
+    }
+
+    #[test]
+    fn a_map_without_an_index_page_loads_and_does_not_check() {
+        let nothing = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let loaded = Map::load(&nothing, &nothing).map(|m| m.check());
+        assert_eq!(loaded, Ok(vec!["index.md: does not exist".to_string()]));
     }
 
     #[test]

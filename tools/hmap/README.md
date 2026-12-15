@@ -5,7 +5,7 @@
 | Type         | terminal app (ratatui) in its own zellij session             |
 | Binary       | `hmap`                                                       |
 | Owner        | @julianbieber                                                |
-| Dependencies | `zellij`, `hx` and `chobby` on PATH                          |
+| Dependencies | `zellij`, `hx`, `chobby` and `claude` on PATH                |
 | Status       | prototype                                                    |
 
 ## Description
@@ -16,17 +16,22 @@ page can be expanded: a question typed there goes to Claude, which writes a furt
 page. Pages are files, so they can be read again later without Claude.
 
 ```
-hmap [<dir>] --map <location>        explore <dir> with the map at <location>
+hmap [<dir>] --map <location> [--profile <hobby|work>]
+                                     explore <dir> with the map at <location>
 hmap view [<dir>] --map <location>   the viewer itself, which that session runs
 hmap check [<dir>] --map <location>  list what does not hold; exits 1 when something
 ```
 
-`<dir>` defaults to the current directory. `<location>` always has to be given and must
-hold an `index.md`; nothing is assumed about where maps live.
+`<dir>` defaults to the current directory. `<location>` always has to be given; nothing
+is assumed about where maps live. It is created when it does not exist.
 
 The session is called `hmap-<directory name>`. Its first tab is the map, its second the
-Claude that writes pages, on the hobby account. A second `hmap` on the same directory
-attaches to it; with another map it is refused until the running session is ended.
+Claude that writes pages, on the hobby account or on the one `--profile` names. When the
+map has no `index.md`, that Claude starts by writing it, and the viewer stays empty until
+the page is there.
+
+A second `hmap` on the same directory attaches to the session; with another map or
+another account it is refused until the running session is ended.
 
 ## Keys
 
@@ -36,12 +41,18 @@ attaches to it; with another map it is refused until the running session is ende
 | `#`, `enter` | follow: a code link opens in `hx`, a page link opens the page, a box goes to the section of the same name |
 | `ö` | back to where you were |
 | `e` | expand the selected heading or box; on a link, the section it is in |
+| `s` | list the sections of this page |
+| `p` | list all pages |
+| `S` | list the names in the code that the pages link to; a name goes to its place on the page |
 | `n` | open the page Claude just finished |
 | `Ü` / `Ä`, `space`, `PageUp` / `PageDown` | scroll |
 | `g` / `G` | top / end |
 | `q` | close the viewer |
 
 The arrow keys work like `ü ä ö #`, and a click selects or follows.
+
+In a list, typing narrows it, the up and down arrows move, `enter` jumps and `esc`
+closes. `ü ä ö #` are text there. `ö` leads back from a jump.
 
 **hx** opens to the right of the map on the first code link; later links go to that same
 pane, whatever mode it is in. **Expanding** works while Claude is still on an earlier
@@ -90,4 +101,9 @@ columns, and below that into a list.
 - Two directories with the same name share a session name, so only one can be open.
 - A request is tracked by the viewer that sent it. After closing the viewer the page
   still appears, without the note that it is being written.
+- When the account does not trust `<dir>` or `<location>` yet, Claude first asks about it in
+  its tab, and writes nothing until that is answered.
+- The first page is asked for when the session starts. When Claude stops before writing it,
+  the claude tab is where to carry on; ending the session and starting it again asks anew.
+- A name that no page links to is not in the list of names.
 - Characters wider than one cell shift a diagram's borders.

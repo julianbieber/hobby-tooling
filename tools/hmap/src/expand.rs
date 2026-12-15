@@ -1,9 +1,9 @@
-//! What Claude is told: the rules for writing a page of a map, and the request for one
-//! more page about a concept.
+//! What Claude is told: the rules for writing a page of a map, and the requests for a
+//! first page and for one more about a concept.
 
 use std::path::Path;
 
-use crate::map::Map;
+use crate::map::{INDEX, Map};
 
 /// A page that was asked for and is not written yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +74,35 @@ fn slug(text: &str) -> String {
     } else {
         words.join("-")
     }
+}
+
+/// The request for the first page of a map that has none.
+pub fn first_page(map: &Map) -> String {
+    format!(
+        "This map has no pages yet. Write its first one, the page a person starts from who has \
+never seen this code. Read enough of the code first to say what its parts are and what happens \
+when it runs; README and CLAUDE.md files help, but where they disagree with the code, the code is \
+right.
+
+It covers, in this order:
+- One paragraph, without a heading: what this is, what it does for whom, and what it does not do.
+- `## The parts`: a diagram of at most 8 parts and how they work on each other, and the one split \
+worth remembering. Then a `### ` section for every box, named exactly like the box: two to four \
+sentences on what the part does, with links to where it starts in the code.
+- What happens when it runs, from start to the state it settles in, or from a request to its \
+answer: a diagram of the steps, and the functions to follow.
+- One section for each of the two or three mechanisms that are hardest to guess from outside.
+- `## Where to start for a change`: a table from what one may want to change to the code to open.
+- `## Worth knowing`: what surprised you in the code, and where its documents are out of date.
+- `## Not on this map`: what you left out, what you only skimmed, and whether you ran anything.
+
+Leave out a section that has nothing to say here. This page may be longer than the others: up to \
+five screens. Each part can be expanded later, so stay at the level of the whole.
+
+Write it to {file} in one go, with front matter of a `title`, the name of the project, and \
+today's date as `created`. The person is looking at an empty viewer until that file exists.",
+        file = map.location.join(format!("{INDEX}.md")).display(),
+    )
 }
 
 /// The standing instructions for the Claude of the map at `location` of `dir`.
