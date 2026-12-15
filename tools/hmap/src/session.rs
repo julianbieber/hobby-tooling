@@ -10,6 +10,45 @@ use serde_json::Value;
 
 use crate::map::Place;
 
+/// The Claude account a session runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Hobby,
+    Work,
+}
+
+impl Profile {
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Profile::Hobby, Profile::Work]
+            .into_iter()
+            .find(|p| p.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Hobby => "hobby",
+            Profile::Work => "work",
+        }
+    }
+
+    fn command(self) -> &'static [&'static str] {
+        match self {
+            Profile::Hobby => &["chobby"],
+            Profile::Work => &["env", "-u", "CLAUDE_CONFIG_DIR", "claude"],
+        }
+    }
+}
+
+/// How the Claude of a new session is started.
+#[derive(Debug, Clone, Copy)]
+pub struct Claude<'a> {
+    pub profile: Profile,
+    /// Its standing instructions.
+    pub guide: &'a str,
+    /// What it starts working on right away; nothing without one.
+    pub prompt: Option<&'a str>,
+}
+
 const ESCAPE: &str = "27";
 const CTRL_S: &str = "19";
 const ENTER: &str = "13";
@@ -64,8 +103,19 @@ fn quoted(text: &str) -> String {
     Value::from(text).to_string()
 }
 
-fn layout(program: &str, dir: &str, location: &str, guide: &str) -> String {
-    let [program, dir, location, guide] = [program, dir, location, guide].map(quoted);
+fn layout(program: &str, dir: &str, location: &str, claude: &Claude) -> String {
+    let mut words = claude.profile.command().to_vec();
+    words.extend([
+        "--add-dir",
+        location,
+        "--append-system-prompt",
+        claude.guide,
+    ]);
+    words.extend(claude.prompt);
+    let mut words = words.into_iter().map(quoted);
+    let command = words.next().unwrap_or_default();
+    let args = words.collect::<Vec<_>>().join(" ");
+    let [program, dir, location] = [program, dir, location].map(quoted);
     format!(
         "layout {{
     default_tab_template {{
@@ -80,8 +130,8 @@ fn layout(program: &str, dir: &str, location: &str, guide: &str) -> String {
         }}
     }}
     tab name=\"claude\" {{
-        pane name=\"claude\" cwd={dir} command=\"chobby\" {{
-            args \"--add-dir\" {location} \"--append-system-prompt\" {guide}
+        pane name=\"claude\" cwd={dir} command={command} {{
+            args {args}
         }}
     }}
 }}
@@ -92,8 +142,8 @@ fn layout(program: &str, dir: &str, location: &str, guide: &str) -> String {
 /// Puts this terminal in the session for `dir`, creating it when absent. Inside another
 /// zellij session the client is switched over; anywhere else this process is replaced.
 /// Returns only on error or after switching. A running session for another directory of
-/// the same name, or another map, is an error.
-pub fn enter(dir: &Path, location: &Path, guide: &str) -> Result<(), String> {
+/// the same name, another map or another account is an error.
+pub fn enter(dir: &Path, location: &Path, claude: &Claude) -> Result<(), String> {
     let text = |path: &Path| {
         path.to_str()
             .map(str::to_string)
@@ -106,16 +156,17 @@ pub fn enter(dir: &Path, location: &Path, guide: &str) -> Result<(), String> {
         .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("hmap");
     let shown = runtime.join(format!("{session}.shows"));
-    let shows = format!("{dir_text}\n{location_text}\n");
+    let shows = format!("{dir_text}\n{location_text}\n{}\n", claude.profile.name());
     let state = is_live(&session);
     if state == Some(true) {
         let running = std::fs::read_to_string(&shown).unwrap_or_default();
         if running != shows {
             let mut lines = running.lines();
             return Err(format!(
-                "the session {session} is already open on {} with the map {}; end it with: \
-                 zellij delete-session --force {session}",
+                "the session {session} is already open on {} with the map {} and the account {}; \
+                 end it with: zellij delete-session --force {session}",
                 lines.next().unwrap_or("another directory"),
+                lines.next().unwrap_or("?"),
                 lines.next().unwrap_or("?"),
             ));
         }
@@ -127,7 +178,7 @@ pub fn enter(dir: &Path, location: &Path, guide: &str) -> Result<(), String> {
         let file = runtime.join(format!("{session}.kdl"));
         let failed = |e: std::io::Error| format!("{}: {e}", runtime.display());
         std::fs::create_dir_all(&runtime).map_err(failed)?;
-        let rendered = layout(&text(&program)?, &dir_text, &location_text, guide);
+        let rendered = layout(&text(&program)?, &dir_text, &location_text, claude);
         std::fs::write(&file, rendered).map_err(failed)?;
         std::fs::write(&shown, shows).map_err(failed)?;
         let made = detached(&[
@@ -270,6 +321,28 @@ mod tests {
         assert_eq!(hx_beside(&panes, 0), None);
         panes.push(beside);
         assert_eq!(hx_beside(&panes, 0), Some("terminal_3".to_string()));
+    }
+
+    #[test]
+    fn the_work_account_does_not_inherit_the_hobby_one() {
+        let claude = |profile, prompt| Claude {
+            profile,
+            guide: "g",
+            prompt,
+        };
+        let work = layout(
+            "hmap",
+            "/d",
+            "/m",
+            &claude(Profile::Work, Some("a \"b\"\nc")),
+        );
+        assert!(work.contains("command=\"env\""));
+        assert!(work.contains(
+            r#"args "-u" "CLAUDE_CONFIG_DIR" "claude" "--add-dir" "/m" "--append-system-prompt" "g" "a \"b\"\nc""#
+        ));
+        let hobby = layout("hmap", "/d", "/m", &claude(Profile::Hobby, None));
+        assert!(hobby.contains("command=\"chobby\""));
+        assert!(hobby.contains(r#"args "--add-dir" "/m" "--append-system-prompt" "g""#));
     }
 
     #[test]
