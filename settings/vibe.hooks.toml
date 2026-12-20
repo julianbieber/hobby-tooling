@@ -1,0 +1,73 @@
+# The hobby hooks under Mistral Vibe, linked to ~/.vibe/hooks.toml by `just install-vibe`.
+# Each runs its Claude Code hook through vibe-adapter, which translates the payload both
+# ways; settings/hobby.settings.json registers the same hooks for Claude.
+
+[[hooks]]
+name = "task-context"
+type = "session_start"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh task-context'
+timeout = 5.0
+
+[[hooks]]
+name = "session-state-start"
+type = "session_start"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "session-state-prompt"
+type = "pre_agent"
+match = "main"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "tool-audit"
+type = "pre_tool"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh tool-audit'
+timeout = 10.0
+
+[[hooks]]
+name = "mise-guard"
+type = "pre_tool"
+match = "bash"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh mise-guard'
+timeout = 10.0
+
+[[hooks]]
+name = "session-state-pre-tool"
+type = "pre_tool"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "track-pr"
+type = "post_tool"
+match = "bash"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh track-pr'
+timeout = 10.0
+
+[[hooks]]
+name = "session-state-post-tool"
+type = "post_tool"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "session-state-stop"
+type = "post_agent"
+match = "main"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "session-state-notification"
+type = "notification"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0
+
+[[hooks]]
+name = "session-state-end"
+type = "session_end"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
+timeout = 5.0

@@ -65,6 +65,7 @@ bootstrap: preflight clone-notes git-identity bootstrap-config install-chobby in
     @echo "    just install-research  .hresearch link-opening language server (Rust build)"
     @echo "    just install-lsps      the hobby language servers Helix references"
     @echo "    just install-theme     the leftwm theme"
+    @echo "    just install-vibe      Mistral Vibe as the second agent (after install-mcps)"
     @echo ""
     @echo "hx itself, its grammars and its config are installed from the Helix"
     @echo "checkout:  just install   (run there, not here)"
@@ -282,6 +283,10 @@ wire-nushell:
 # directory it was added from, so hobby projects would see no MCPs at all. The
 # remove-before-add is what lets this recipe REPOINT an entry that still names the
 # work binary, rather than reporting "already registered" and leaving it stale.
+
+# Make ~/.vibe the hobby Vibe home: hobby-* MCP servers, and the hobby hooks via vibe-adapter
+install-vibe: _root-notice
+    @"{{REPO_ROOT}}"/scripts/install-vibe.sh
 
 # Build + register the hobby MCP servers from mcps/ (chobby only; work claude untouched)
 install-mcps:

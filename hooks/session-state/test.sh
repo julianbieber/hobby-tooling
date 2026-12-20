@@ -32,6 +32,7 @@ check "zellij session recorded" "$(field zellij_session)" hcdev-p-t-x
 check "no main flag" "$(field main)" null
 check "project dir falls back to cwd" "$(field project_dir)" /tmp/x
 check "dir is private" "$(stat -c %a "$DIR")" 700
+check "agent defaults to claude" "$(field agent)" claude
 
 send UserPromptSubmit
 check "prompt is busy" "$(field state)" busy
@@ -68,6 +69,13 @@ check "path-like session id rejected" "$(ls -A "$XDG_RUNTIME_DIR" | tr '\n' ' ')
 
 printf 'not json' | "$HOOK"
 check "garbage input exits 0" "$?" 0
+
+jaq -nc --arg sid "$SID" '{hook_event_name: "SessionStart", session_id: $sid, source: "startup", cwd: "/tmp/x"}' |
+  env -u CLAUDE_PROJECT_DIR HOBBY_AGENT=vibe "$HOOK"
+check "HOBBY_AGENT=vibe records vibe" "$(field agent)" vibe
+jaq -nc --arg sid "$SID" '{hook_event_name: "SessionStart", session_id: $sid, source: "startup", cwd: "/tmp/x"}' |
+  env -u CLAUDE_PROJECT_DIR HOBBY_AGENT=other "$HOOK"
+check "an unknown agent records claude" "$(field agent)" claude
 
 send SessionEnd
 check "end removes the file" "$([ -e "$FILE" ] && echo present || echo gone)" gone
