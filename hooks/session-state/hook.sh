@@ -1,10 +1,12 @@
 #!/usr/bin/env -S -u BASH_ENV bash
-# Claude Code hook: record whether this hobby-account session is busy (mid-turn) or idle (waiting
-# on the user) in one small JSON file per session, for the hdash dashboard to read, and show it as
-# a leading `● ` (idle) or `○ ` (busy) on the name of the zellij tab the session runs in.
+# Claude Code hook: record whether this hobby-account agent session — Claude, or Vibe through
+# vibe-adapter — is busy (mid-turn) or idle (waiting on the user) in one small JSON file per
+# session, for the hdash dashboard to read, and show it as a leading `● ` (idle) or `○ ` (busy) on
+# the name of the zellij tab the session runs in.
 #
 # Input: JSON on stdin from any of SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop,
-# Notification, SessionEnd. Effect only — never blocks, always exits 0. File format: README.md.
+# Notification, SessionEnd; HOBBY_AGENT names the agent, claude when unset. Effect only — never
+# blocks, always exits 0. File format: README.md.
 
 set -uo pipefail
 trap 'exit 0' EXIT
@@ -80,12 +82,12 @@ fi
 
 mkdir -p -m 700 "$DIR"
 
-claude_ancestor() {
+agent_ancestor() {
   local pid=$1 comm
   for _ in 1 2 3 4 5 6 7 8; do
     [ "$pid" -gt 1 ] 2>/dev/null || return 1
     comm=$(<"/proc/$pid/comm") || return 1
-    if [ "$comm" = "claude" ]; then
+    if [ "$comm" = "$AGENT_COMM" ]; then
       echo "$pid"
       return 0
     fi
@@ -102,7 +104,12 @@ parent_of() {
   awk '{ sub(/.*\) /, ""); print $2 }' "/proc/$1/stat"
 }
 
-PID=$(claude_ancestor "$PPID") || PID=0
+AGENT=${HOBBY_AGENT:-claude}
+case "$AGENT" in
+  vibe) AGENT_COMM=vibe-rs ;;
+  *) AGENT=claude AGENT_COMM=claude ;;
+esac
+PID=$(agent_ancestor "$PPID") || PID=0
 START=0
 [ "$PID" -gt 0 ] && START=$(pid_start "$PID")
 
@@ -121,9 +128,10 @@ START=0
     --arg zellij_pane "${ZELLIJ_PANE_ID:-}" \
     --argjson pid "$PID" \
     --argjson pid_start "${START:-0}" \
+    --arg agent "$AGENT" \
     '{version: 1, state: $state, since: $since, project_dir: $project_dir,
       zellij_session: $zellij_session, zellij_pane: $zellij_pane,
-      pid: $pid, pid_start: $pid_start}' >"$TMP" && mv -f "$TMP" "$FILE"
+      pid: $pid, pid_start: $pid_start, agent: $agent}' >"$TMP" && mv -f "$TMP" "$FILE"
   rm -f "$TMP"
 ) 9>"$LOCK"
 

@@ -189,6 +189,22 @@ n_mcp=$(CLAUDE_CONFIG_DIR="$CFG" claude mcp list 2>/dev/null | grep -c 'Connecte
 [ "${n_mcp:-0}" -gt 0 ] && ok "$n_mcp connected" || warn "none connected" "just install-mcps"
 
 echo ""
+echo "Vibe"
+VIBE_DIR="${VIBE_HOME:-$HOME/.vibe}"
+if ! command -v vibe >/dev/null 2>&1; then
+    warn "vibe not on PATH (the second agent)" "pipx install mistral-vibe, then just install-vibe"
+else
+    ok "vibe on PATH"
+    if [ -h "$VIBE_DIR/hooks.toml" ] && [ "$(readlink -f "$VIBE_DIR/hooks.toml")" = "$(readlink -f "$HERE/../settings/vibe.hooks.toml")" ]; then
+        ok "hooks.toml linked"
+    else
+        bad "$VIBE_DIR/hooks.toml is not this repo's" "just install-vibe"
+    fi
+    n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
+    [ "${n_vmcp:-0}" -eq 3 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/3 hobby MCP servers in config.toml" "just install-vibe"
+fi
+
+echo ""
 if [ "$gaps" -eq 0 ]; then
     printf '\033[32mNo gaps.\033[0m Optional items marked - are yours to opt into.\n'
 else

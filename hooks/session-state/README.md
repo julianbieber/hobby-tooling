@@ -5,7 +5,8 @@ SessionEnd (empty matcher on each)
 **Install:** `~/.claude-hobby/hooks/session-state.sh` (`just install-hooks`), registered in
 `settings/hobby.settings.json`
 
-Records whether each hobby-account Claude session is **busy** (mid-turn) or **idle**
+Records whether each hobby-account agent session — Claude, or Vibe through
+[`vibe-adapter`](../vibe-adapter/README.md) — is **busy** (mid-turn) or **idle**
 (waiting on you), and since when, in one small JSON file per session. `hdash` reads them to
 put an `idle 12m` / `busy 3m` badge on each card, count the sessions waiting on you, and sort
 an idle task first.
@@ -45,7 +46,8 @@ always exits 0 and never blocks a turn.
   "zellij_session": "hcdev-project-topic-task",
   "zellij_pane": "1",
   "pid": 181478,
-  "pid_start": 52811937
+  "pid_start": 52811937,
+  "agent": "claude"
 }
 ```
 
@@ -56,8 +58,9 @@ always exits 0 and never blocks a turn.
 | `project_dir` | `$CLAUDE_PROJECT_DIR`, else the event's `cwd` |
 | `zellij_session` | `$ZELLIJ_SESSION_NAME` (empty outside zellij) — how `hdash` finds a pane whose directory is a main checkout |
 | `zellij_pane` | `$ZELLIJ_PANE_ID` (empty outside zellij) |
-| `pid` | the `claude` process (the first ancestor of the hook whose comm is `claude`; 0 if none) |
+| `pid` | the agent process (the first ancestor of the hook whose comm is `claude`, or `vibe-rs` for Vibe; 0 if none) |
 | `pid_start` | that process's start time (field 22 of `/proc/<pid>/stat`), so a reused pid is detectable |
+| `agent` | `claude` or `vibe`, from `$HOBBY_AGENT` (unset or unknown: `claude`); a record without it is a Claude one |
 
 Ported from the work `julian-session-state` hook. Two differences: the directory is
 `hobby-session-state`, not the work `claude-session-state`, so neither account's dashboard
