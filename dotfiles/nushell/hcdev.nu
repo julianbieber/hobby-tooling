@@ -168,13 +168,18 @@ def hcdev-tab-target [parent: record, name: string] {
     if not ($dir | path exists) {
         error make { msg: $"Aspect '($name)' is not started — 'hwt aspect start ($name)' checks it out and opens its tab" }
     }
-    { dir: $dir, claude: "haspect" }
+    { dir: $dir }
 }
 
-def hcdev-dev-panes [claude_cmd: string, mode: string] {
+def hcdev-claude-pane [size: string, pickup: bool] {
+    let args = if $pickup { " {\n            args \"/task:pickup\"\n        }" } else { "" }
+    $"pane size=\"($size)\" command=\"chobby\" name=\"claude\" close_on_exit=false($args)"
+}
+
+def hcdev-dev-panes [mode: string, --pickup] {
     let main = if $mode == "claude" {
         $"pane split_direction=\"vertical\" {
-        pane size=\"70%\" command=\"($claude_cmd)\" name=\"claude\" close_on_exit=false
+        (hcdev-claude-pane "70%" $pickup)
         pane size=\"30%\" command=\"bash\" name=\"overview\" close_on_exit=false {
             args \"-lc\" \"exec htab\"
         }
@@ -183,7 +188,7 @@ def hcdev-dev-panes [claude_cmd: string, mode: string] {
         $"pane split_direction=\"vertical\" {
         pane size=\"65%\" name=\"editor\"
         pane size=\"35%\" split_direction=\"horizontal\" {
-            pane size=\"50%\" command=\"($claude_cmd)\" name=\"claude\" close_on_exit=false
+            (hcdev-claude-pane "50%" $pickup)
             pane size=\"50%\" name=\"run\"
         }
     }"
@@ -194,9 +199,9 @@ def hcdev-dev-panes [claude_cmd: string, mode: string] {
     }"
 }
 
-def hcdev-tab-layout [claude: string, mode: string] {
+def hcdev-tab-layout [mode: string] {
     $"layout {
-    (hcdev-dev-panes $claude $mode)
+    (hcdev-dev-panes $mode --pickup)
 }
 "
 }
@@ -225,7 +230,7 @@ def hcdev-task-tabs [parent: record] {
         let state = (try { open --raw ($notes | path join "aspects" $name "aspect.json") | from json | get -o state } catch { null })
         $state != "closed"
     }
-    | each {|name| { name: $name, dir: (hcdev-aspect-worktree $parent.project $parent.topic $parent.task $name), claude: "haspect" } }
+    | each {|name| { name: $name, dir: (hcdev-aspect-worktree $parent.project $parent.topic $parent.task $name) } }
     $aspects | where {|t| $t.dir | path exists }
 }
 
@@ -233,13 +238,13 @@ def hcdev-task-layout [task: string, tabs: list, mode: string, focus?: string] {
     let rest = ($tabs | each {|t|
         let focused = if $t.name == $focus { " focus=true" } else { "" }
         $"    tab name=($t.name | to json) cwd=($t.dir | to json)($focused) {
-        (hcdev-dev-panes $t.claude $mode)
+        (hcdev-dev-panes $mode --pickup)
     }"
     } | str join "\n")
     let main_focus = if $focus == null { " focus=true" } else { "" }
     $"layout {
     tab name=($task | to json)($main_focus) {
-        (hcdev-dev-panes 'chobby' $mode)
+        (hcdev-dev-panes $mode)
     }
 ($rest)
 }
@@ -259,15 +264,15 @@ def --env hcdev-launch-task [found: record, mode: string, focus?: string, extra?
     hcdev-launch $found.path $session $layout_file
 }
 
-def hcdev-open-tab [session: string, name: string, dir: string, claude: string] {
+def hcdev-open-tab [session: string, name: string, dir: string] {
     let existing = (hcdev-find-tab $session $name)
     if $existing != null {
         ^zellij --session $session action go-to-tab-name $existing | ignore
         return
     }
     let mode = (hcdev-session-mode $session)
-    let layout_file = (hcdev-runtime-dir | path join $"hobby-tab-($claude)-($mode).kdl")
-    hcdev-tab-layout $claude $mode | save -f $layout_file
+    let layout_file = (hcdev-runtime-dir | path join $"hobby-tab-($mode).kdl")
+    hcdev-tab-layout $mode | save -f $layout_file
     ^zellij --session $session action new-tab --layout $layout_file --name $name --cwd $dir | ignore
 }
 
@@ -640,8 +645,9 @@ export def --env "hcdev new" [
 }
 
 # Open started aspect `name` of the task as a tab in the task's session, or
-# switch to that tab when it is already open. The tab runs `haspect` in the
-# aspect's worktree, whatever the aspect's kind, in the session's mode. The task is the one the current
+# switch to that tab when it is already open. The tab starts a fresh
+# `chobby "/task:pickup"` in the aspect's worktree, whatever the aspect's kind,
+# in the session's mode. The task is the one the current
 # directory lies in (its worktree, or any of its aspect worktrees) unless
 # `--task` names it. When the task's session is not running it is started, in
 # the foreground, with the new tab focused. With `--attach`, a running session
@@ -661,13 +667,13 @@ export def --env "hcdev tab" [
     let target = (hcdev-tab-target $parent $name)
     let session = (hcdev-session-name $parent.project $parent.topic $parent.task)
     if (hcdev-session-live $session) {
-        hcdev-open-tab $session $name $target.dir $target.claude
+        hcdev-open-tab $session $name $target.dir
         if $attach and ($env.ZELLIJ_SESSION_NAME? != $session) {
             hcdev-launch $parent.path $session
         }
         return
     }
-    hcdev-launch-task $parent (hcdev-mode $claude) $name { name: $name, dir: $target.dir, claude: $target.claude }
+    hcdev-launch-task $parent (hcdev-mode $claude) $name { name: $name, dir: $target.dir }
 }
 
 # Start a session in the current directory

@@ -33,7 +33,7 @@ dotfiles/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
   leftwm/forest/                      # the leftwm theme, linked as ~/.config/leftwm/themes/current
   claude-md/                          # symlinked into ~/.claude-hobby/ and ~/fun_worktrees/
-bin/{chobby, haspect, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
+bin/{chobby, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
@@ -433,9 +433,15 @@ branches (`## no-commit-picking`), which is why `hwt subtask --take` has no
 successor.
 
 **Every kind starts the same way** (`## aspect-start`): the tab's Claude pane
-runs `haspect`, which starts `/task:aspect` while the aspect is `open`, resumes
-the tab's conversation with `/task:aspect` while it is unfinished, and resumes
-it idle once it is finished. `/task:aspect` reads the kind: a
+is a fresh `chobby "/task:pickup"`, whatever the aspect's state.
+`/task:pickup` is the one place that says how a session picks up its work from
+the notes (`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
+`## session-pickup-shape`): in an aspect worktree it runs `/task:aspect` while
+the aspect is unfinished and prints its outcome once it is finished; in a task
+worktree, where it is typed rather than launched (`## session-pickup-task-tab`),
+it runs `/task:build` while a build is in flight and `journal:resume`
+otherwise. No tab resumes a conversation: a session starts fresh in its
+directory (`## session-pickup-done-when-reading`). `/task:aspect` reads the kind: a
 research aspect is answered into `findings.md`; a code aspect runs the full
 `/task:build` pipeline in its worktree (`## code-aspect-pipeline`), with its
 state file, plan and journal in the aspect's notes dir, the task's
@@ -524,7 +530,7 @@ loses nothing: the record is on disk, and the task-context hook points any later
 session of that task at `hwt aspect list`, including after a compaction.
 
 **A respawn is what notices a merge nobody watched** (`## merge-without-session`).
-An unfinished aspect's tab starts as `--continue "/task:aspect"`, and
+An unfinished aspect's tab starts `/task:aspect` through `/task:pickup`, and
 `/task:aspect` reads a `pr`'s state once: merged goes to `/task:build journal`.
 
 **A follow-up waits on a PR through its block** (`## waits-on-meaning`):

@@ -5,7 +5,7 @@
 | Type         | skill                                                    |
 | Install path | `~/.claude-hobby/commands/aspect.md` → `/aspect`         |
 | Owner        | @julianbieber                                            |
-| Dependencies | nushell `hwt.nu` (`hwt aspect new`, `hwt aspect start`), `hcdev.nu` (`hcdev tab`), `haspect`, `/task:aspect` |
+| Dependencies | nushell `hwt.nu` (`hwt aspect new`, `hwt aspect start`), `hcdev.nu` (`hcdev tab`), `/task:pickup`, `/task:aspect` |
 | Status       | experimental                                             |
 
 ## Description
@@ -16,7 +16,7 @@ adds an **aspect** to that task: a notes dir
 self-contained `brief.md`. Started — now, or later in the task — it gets a
 worktree under `~/fun_aspects/<project>/<topic>/<task>/<name>` on branch
 `<task>@<name>`, cut from the current tip of its base, and a tab in the task's
-zellij session whose Claude (`haspect` → `/task:aspect`) works it.
+zellij session whose Claude (`/task:pickup` → `/task:aspect`) works it.
 
 An aspect is `research` (done when `findings.md` answers it) or `code` (done
 when its PR to its base has merged and its done-when holds). Both kinds start
