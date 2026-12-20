@@ -1,11 +1,12 @@
 # Hobby Claude Dev Session Management
 #
-# Launch Zellij sessions with Helix + Claude Code (hobby account) side by side.
+# Launch Zellij sessions with Helix and an agent — Claude Code on the hobby
+# account, or Mistral Vibe — side by side.
 # Ported from the work `cdev` module, restructured for single-repo hobby tasks.
 #
 # Usage:
-#   hcdev new <task> -t <topic> [--claude] - create a worktree from the current repo + session
-#   hcdev wt <task> [--claude]    - session in an existing worktree (editor or Claude mode)
+#   hcdev new <task> -t <topic> [--claude] [--agent vibe] - create a worktree from the current repo + session
+#   hcdev wt <task> [--claude] [--agent vibe] - session in an existing worktree (editor or Claude mode)
 #   hcdev here                    - session in the current directory
 #   hcdev tab <name>              - open or focus a started aspect's tab in its task's session
 #   hcdev notes                   - cd to this task's notes
@@ -171,15 +172,16 @@ def hcdev-tab-target [parent: record, name: string] {
     { dir: $dir }
 }
 
-def hcdev-claude-pane [size: string, pickup: bool] {
+def hcdev-agent-pane [size: string, agent: string, pickup: bool] {
+    let command = if $agent == "vibe" { "vibe" } else { "chobby" }
     let args = if $pickup { " {\n            args \"/task:pickup\"\n        }" } else { "" }
-    $"pane size=\"($size)\" command=\"chobby\" name=\"claude\" close_on_exit=false($args)"
+    $"pane size=\"($size)\" command=\"($command)\" name=\"($agent)\" close_on_exit=false($args)"
 }
 
-def hcdev-dev-panes [mode: string, --pickup] {
+def hcdev-dev-panes [mode: string, agent: string, --pickup] {
     let main = if $mode == "claude" {
         $"pane split_direction=\"vertical\" {
-        (hcdev-claude-pane "70%" $pickup)
+        (hcdev-agent-pane "70%" $agent $pickup)
         pane size=\"30%\" command=\"bash\" name=\"overview\" close_on_exit=false {
             args \"-lc\" \"exec htab\"
         }
@@ -188,7 +190,7 @@ def hcdev-dev-panes [mode: string, --pickup] {
         $"pane split_direction=\"vertical\" {
         pane size=\"65%\" name=\"editor\"
         pane size=\"35%\" split_direction=\"horizontal\" {
-            (hcdev-claude-pane "50%" $pickup)
+            (hcdev-agent-pane "50%" $agent $pickup)
             pane size=\"50%\" name=\"run\"
         }
     }"
@@ -199,9 +201,9 @@ def hcdev-dev-panes [mode: string, --pickup] {
     }"
 }
 
-def hcdev-tab-layout [mode: string] {
+def hcdev-tab-layout [mode: string, agent: string] {
     $"layout {
-    (hcdev-dev-panes $mode --pickup)
+    (hcdev-dev-panes $mode $agent --pickup)
 }
 "
 }
@@ -211,8 +213,21 @@ def hcdev-session-mode [session: string] {
     if ($panes | any {|p| $p.title == "overview" }) { "claude" } else { "editor" }
 }
 
+def hcdev-session-agent [session: string] {
+    let panes = (hcdev-session-terminal-panes $session)
+    if ($panes | any {|p| $p.title == "vibe" }) { "vibe" } else { "claude" }
+}
+
 def hcdev-mode [claude: bool] {
     if $claude { "claude" } else { "editor" }
+}
+
+def hcdev-agent [agent?: string] {
+    let chosen = ($agent | default "claude")
+    if $chosen not-in ["claude" "vibe"] {
+        error make { msg: $"--agent takes claude or vibe, not '($chosen)'" }
+    }
+    $chosen
 }
 
 def hcdev-find-tab [session: string, name: string] {
@@ -234,33 +249,33 @@ def hcdev-task-tabs [parent: record] {
     $aspects | where {|t| $t.dir | path exists }
 }
 
-def hcdev-task-layout [task: string, tabs: list, mode: string, focus?: string] {
+def hcdev-task-layout [task: string, tabs: list, mode: string, agent: string, focus?: string] {
     let rest = ($tabs | each {|t|
         let focused = if $t.name == $focus { " focus=true" } else { "" }
         $"    tab name=($t.name | to json) cwd=($t.dir | to json)($focused) {
-        (hcdev-dev-panes $mode --pickup)
+        (hcdev-dev-panes $mode $agent --pickup)
     }"
     } | str join "\n")
     let main_focus = if $focus == null { " focus=true" } else { "" }
     $"layout {
     tab name=($task | to json)($main_focus) {
-        (hcdev-dev-panes $mode)
+        (hcdev-dev-panes $mode $agent)
     }
 ($rest)
 }
 "
 }
 
-def --env hcdev-launch-task [found: record, mode: string, focus?: string, extra?: record] {
+def --env hcdev-launch-task [found: record, mode: string, agent: string, focus?: string, extra?: record] {
     let session = (hcdev-session-name $found.project $found.topic $found.task)
     let known = (hcdev-task-tabs $found)
     let tabs = if $extra != null and ($extra.name not-in ($known | get -o name | default [])) { $known | append $extra } else { $known }
-    if ($tabs | is-empty) {
+    if ($tabs | is-empty) and $agent == "claude" {
         hcdev-launch $found.path $session (if $mode == "claude" { $CLAUDE_LAYOUT } else { $LAYOUT })
         return
     }
     let layout_file = (hcdev-runtime-dir | path join $"hobby-tabs-($session).kdl")
-    hcdev-task-layout $found.task $tabs $mode $focus | save -f $layout_file
+    hcdev-task-layout $found.task $tabs $mode $agent $focus | save -f $layout_file
     hcdev-launch $found.path $session $layout_file
 }
 
@@ -271,8 +286,9 @@ def hcdev-open-tab [session: string, name: string, dir: string] {
         return
     }
     let mode = (hcdev-session-mode $session)
-    let layout_file = (hcdev-runtime-dir | path join $"hobby-tab-($mode).kdl")
-    hcdev-tab-layout $mode | save -f $layout_file
+    let agent = (hcdev-session-agent $session)
+    let layout_file = (hcdev-runtime-dir | path join $"hobby-tab-($mode)-($agent).kdl")
+    hcdev-tab-layout $mode $agent | save -f $layout_file
     ^zellij --session $session action new-tab --layout $layout_file --name $name --cwd $dir | ignore
 }
 
@@ -553,48 +569,55 @@ export def main [] {
     print "Hobby Claude Dev Session Management"
     print ""
     print "Usage:"
-    print "  hcdev new <task> -t <topic> [-c] Create worktree from current repo + start session (-c: Claude mode)"
-    print "  hcdev wt <task> [-p] [-t] [-c]   Start session in an existing worktree (-c: Claude mode)"
+    print "  hcdev new <task> -t <topic> [-c] [-a vibe]  Create worktree from current repo + start session"
+    print "  hcdev wt <task> [-p] [-t] [-c] [-a vibe]    Start session in an existing worktree"
     print "  hcdev here                       Start session in the current directory"
     print "  hcdev dir <path>                 Start session in a given directory"
-    print "  hcdev tab <name> [--task] [-a] [-c]  Open or focus a started aspect's tab in its task's session"
+    print "  hcdev tab <name> [--task] [-a] [-c] [--agent vibe]  Open or focus a started aspect's tab in its task's session"
     print "  hcdev notes                      cd to this task's notes directory"
     print "  hcdev code                       cd to this task's worktree"
     print "  hcdev list                       List running hobby sessions"
     print "  hcdev attach <session>           Attach to an existing session"
     print "  hcdev close <task> [-p] [-t]     Kill the session, stop its processes, close the window"
+    print "  -c: Claude mode (the agent beside the htab overview, no editor); -a/--agent: claude (default) or vibe"
     print ""
     print $"Layouts: ~/.config/zellij/layouts/($LAYOUT).kdl \(editor\), ($CLAUDE_LAYOUT).kdl \(Claude, with the htab overview\)"
-    print $"Account: ($HOBBY_CONFIG_DIR)  \(via chobby in the Claude pane\)"
+    print $"Account: ($HOBBY_CONFIG_DIR)  \(via chobby in the agent pane\); Vibe runs on ~/.vibe"
 }
 
 # Start a session in an existing worktree, or attach to its running one. A new
 # session opens with the task's tab first and one more tab per aspect that is
 # not closed and whose worktree is checked out — so a session closed or lost
-# comes back as it was. Every tab is Helix beside Claude, or with `--claude`
-# Claude beside the `htab` overview of that tab's task or aspect; a running
-# session keeps the mode it was started in.
+# comes back as it was. Every tab is Helix beside the agent, or with `--claude`
+# the agent beside the `htab` overview of that tab's task or aspect. The agent is
+# Claude, or Vibe with `--agent vibe`; a running session keeps the mode and the
+# agent it was started with.
 export def --env "hcdev wt" [
     task: string@hcdev-task-completions               # Task name
     --project (-p): string@hcdev-project-completions  # Disambiguate across projects
     --topic (-t): string@hcdev-topic-completions      # Disambiguate across topics
-    --claude (-c)                                     # Claude mode: Claude and the overview, no editor
+    --claude (-c)                                     # Claude mode: the agent and the overview, no editor
+    --agent (-a): string                              # claude (default) or vibe
 ] {
+    let agent = (hcdev-agent $agent)
     let found = (hcdev-find-task $task $project $topic)
     if $found == null {
         error make { msg: $"Task '($task)' not found in ($WORKTREE_BASE)" }
     }
-    hcdev-launch-task $found (hcdev-mode $claude)
+    hcdev-launch-task $found (hcdev-mode $claude) $agent
 }
 
 # Create a worktree from the current git repo and start a session in it,
-# Helix beside Claude, or with `--claude` Claude beside the `htab` overview.
+# Helix beside the agent, or with `--claude` the agent beside the `htab`
+# overview. The agent is Claude, or Vibe with `--agent vibe`.
 export def --env "hcdev new" [
     task: string                                  # Task/branch name
     --topic (-t): string@hcdev-topic-completions  # Topic (required for new tasks)
     --base (-b): string                           # Base branch (defaults to HEAD)
-    --claude (-c)                                 # Claude mode: Claude and the overview, no editor
+    --claude (-c)                                 # Claude mode: the agent and the overview, no editor
+    --agent (-a): string                          # claude (default) or vibe
 ] {
+    let agent = (hcdev-agent $agent)
     let repo_root = (^git rev-parse --show-toplevel | str trim)
     let repo_name = ($repo_root | path basename)
     let main_repo = ($PROJECTS_BASE | path join $repo_name)
@@ -640,21 +663,28 @@ export def --env "hcdev new" [
         { done: false, blocked: null } | to json --indent 2 | save -f $meta_file
     }
 
-    let layout = if $claude { $CLAUDE_LAYOUT } else { $LAYOUT }
-    hcdev-launch $worktree_dir (hcdev-session-name $repo_name $resolved_topic $task) $layout
+    let session = (hcdev-session-name $repo_name $resolved_topic $task)
+    if $agent == "claude" {
+        hcdev-launch $worktree_dir $session (if $claude { $CLAUDE_LAYOUT } else { $LAYOUT })
+    } else {
+        let layout_file = (hcdev-runtime-dir | path join $"hobby-tabs-($session).kdl")
+        hcdev-task-layout $task [] (hcdev-mode $claude) $agent | save -f $layout_file
+        hcdev-launch $worktree_dir $session $layout_file
+    }
 }
 
 # Open started aspect `name` of the task as a tab in the task's session, or
 # switch to that tab when it is already open. The tab starts a fresh
-# `chobby "/task:pickup"` in the aspect's worktree, whatever the aspect's kind,
-# in the session's mode. The task is the one the current
+# `chobby "/task:pickup"` (or `vibe "/task:pickup"`) in the aspect's worktree,
+# whatever the aspect's kind, in the session's mode and with the session's agent. The task is the one the current
 # directory lies in (its worktree, or any of its aspect worktrees) unless
 # `--task` names it. When the task's session is not running it is started, in
 # the foreground, with the new tab focused. With `--attach`, a running session
 # is also attached when the caller is not already inside it. Errors when the
 # task is unknown or not checked out, when it has no aspect `name`, or when the
-# aspect is not started (`hwt aspect start <name>` starts it). `--claude` picks
-# Claude mode for a session this starts, and is ignored by a running one.
+# aspect is not started (`hwt aspect start <name>` starts it). `--claude` and
+# `--agent` pick the mode and the agent for a session this starts, and are
+# ignored by a running one.
 export def --env "hcdev tab" [
     name: string@hcdev-aspect-completions             # Aspect name
     --task: string@hcdev-task-completions             # Parent task (defaults to the current directory's)
@@ -662,7 +692,9 @@ export def --env "hcdev tab" [
     --topic (-t): string@hcdev-topic-completions      # Disambiguate the task across topics
     --attach (-a)                                     # Attach to the running session after opening the tab
     --claude (-c)                                     # Claude mode, when this starts the session
+    --agent: string                                   # claude (default) or vibe, when this starts the session
 ] {
+    let agent = (hcdev-agent $agent)
     let parent = (hcdev-aspect-parent $task $project $topic)
     let target = (hcdev-tab-target $parent $name)
     let session = (hcdev-session-name $parent.project $parent.topic $parent.task)
@@ -673,7 +705,7 @@ export def --env "hcdev tab" [
         }
         return
     }
-    hcdev-launch-task $parent (hcdev-mode $claude) $name { name: $name, dir: $target.dir }
+    hcdev-launch-task $parent (hcdev-mode $claude) $agent $name { name: $name, dir: $target.dir }
 }
 
 # Start a session in the current directory

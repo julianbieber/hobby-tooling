@@ -34,6 +34,7 @@ pointer; the control under the pointer is drawn reversed.
 | `←` `ö` / `→` `#` | move along the selected card's buttons, then its todo toggle, PR toggle, PR lines and aspects |
 | `Enter` / `Space` | press the focused control (a newly selected card starts on its primary button) |
 | `/` | focus the project filter field |
+| `a` | switch the agent the selected card's launch buttons start, Claude ↔ Vibe |
 
 While the field is focused every printable key, `q ö ä ü #` included, is typed into it;
 `Backspace` deletes, pasted text lands in it, `Enter` scopes the list to the top-ranked
@@ -64,6 +65,11 @@ the same task within 5 seconds is ignored. Task, project and topic reach the lau
 tab is Claude beside `htab`, the overview of that tab's task or aspect, with no editor pane.
 The primary button starts the editor mode. A running session keeps the mode it was started
 in, so **Focus** and **Attach** have no second button.
+
+The agent is a second choice beside the mode. `a` switches the selected card between Claude
+and Mistral Vibe; with Vibe its launch buttons read **… · Vibe** and **Overview · Vibe**, and
+add `--agent vibe` to `hcdev wt`. The choice is held per card in memory, starts as Claude,
+and is lost with the dashboard; a running session keeps the agent it was started with.
 
 *Not started* and *removed* run the same command: `hwt restore` re-creates a worktree on
 its existing branch, and creates the branch from the main checkout's `HEAD` when there is
@@ -144,10 +150,11 @@ session with the tab.
 
 ## Session state
 
-A card whose task has a live Claude session shows **`idle 12m`** in amber while it waits on
+A card whose task has a live agent session, Claude or Vibe, shows **`idle 12m`** in amber while it waits on
 you, or **`busy 3m`** while it works; the header counts the open tasks waiting on you. The
 state comes from the [`session-state`](../../hooks/session-state/README.md) hook, re-read
-every second. Every Claude process of the hobby account counts — a plain hcdev pane or an
+every second; under Vibe the hook runs through [`vibe-adapter`](../../hooks/vibe-adapter/README.md)
+and its process is `vibe-rs`. Every agent process of the hobby account counts — a plain hcdev pane or an
 aspect's tab — matched to a task by the worktree its directory
 lies in, else by its zellij session name (from `hcdev.nu`'s `hcdev-session-names`); the
 newest live record per task decides. A session busy for 30 seconds whose `claude` process used

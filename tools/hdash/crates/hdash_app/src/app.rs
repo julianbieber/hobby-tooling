@@ -25,21 +25,22 @@ use ratatui::style::{Color, Style};
 
 use crate::focus::{Launches, activate, find_window};
 use crate::model::launch::{
-    Mode, launch_hcdev, launch_restore, launch_tab, launch_terminal, open_notes, open_tab, open_url,
+    Agent, Mode, launch_hcdev, launch_restore, launch_tab, launch_terminal, open_notes, open_tab,
+    open_url,
 };
 use crate::model::task::Task;
 use crate::session::now_secs;
 use crate::view::DashView;
 
 const EVENT_WAIT_MS: u64 = 100;
-const KEY_HINT: &str = "q quit · / filter · ↑↓ ü ä select · ←→ ö # button · ⏎ run";
+const KEY_HINT: &str = "q quit · / filter · ↑↓ ü ä select · ←→ ö # button · ⏎ run · a agent";
 
 /// What a key or click asks the shell to do outside the view's own state.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Action {
     OpenUrl(String),
-    Hcdev(Task, Mode),
-    Restore(Task, Mode),
+    Hcdev(Task, Mode, Agent),
+    Restore(Task, Mode, Agent),
     Terminal(Task),
     Notes(Task),
     Tab(Task, String),
@@ -258,16 +259,16 @@ impl App {
     fn run(&mut self, action: Action) {
         match action {
             Action::OpenUrl(url) => open_url(&url),
-            Action::Hcdev(task, _) | Action::Restore(task, _)
+            Action::Hcdev(task, ..) | Action::Restore(task, ..)
                 if self.launches.pending(&task.id) => {}
-            Action::Hcdev(task, mode) => {
+            Action::Hcdev(task, mode, agent) => {
                 if !find_window(&task).is_some_and(activate) {
-                    launch_hcdev(&task.dir, &task_spec(&task), mode);
+                    launch_hcdev(&task.dir, &task_spec(&task), mode, agent);
                     self.launches.record(task.id.clone());
                 }
             }
-            Action::Restore(task, mode) => {
-                launch_restore(&task_spec(&task), mode);
+            Action::Restore(task, mode, agent) => {
+                launch_restore(&task_spec(&task), mode, agent);
                 self.launches.record(task.id.clone());
             }
             Action::Terminal(task) => {

@@ -23,7 +23,7 @@ the notes:
 | task worktree | otherwise | `journal:resume` |
 
 An aspect's tab is launched this way by `hcdev`. The task's own tab and
-`hwt claude` start idle; `/task:pickup` is typed there when wanted.
+`hwt agent` start idle; `/task:pickup` is typed there when wanted.
 
 ## Sessions start fresh
 

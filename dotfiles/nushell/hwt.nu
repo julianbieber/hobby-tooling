@@ -60,7 +60,7 @@ export def main [] {
     print "  hwt blocked                                    List blocked + ready tasks, re-reading open PRs"
     print "  hwt prune                                      Clean stale worktree references"
     print "  hwt refresh [-n]                               Fetch/pull default branch on all repos"
-    print "  hwt claude <task>                              Start Claude (hobby account) in a worktree"
+    print "  hwt agent <task> [--agent vibe]                Start Claude (hobby account), or Vibe, in a worktree"
     print "  hwt sessions [-n]                              Open an hcdev session per open task"
     print "  hwt aspect new <name> [-g <goal>] [-k code|research] [-b <base>]  Aspect of this task: notes only, not started"
     print "  hwt aspect start <name> [--no-tab]             Cut its worktree from the current base, open its tab"
@@ -1683,18 +1683,29 @@ export def "hwt refresh" [
     print "Done"
 }
 
-# Start Claude Code (hobby account) in a worktree
-export def --env "hwt claude" [
+# Start an agent in a worktree, idle: Claude Code on the hobby account, or Mistral
+# Vibe with `--agent vibe`
+export def --env "hwt agent" [
     task: string@live-task-completions           # Task name
     --project (-p): string@project-completions   # Disambiguate across projects
+    --agent (-a): string                         # claude (default) or vibe
 ] {
+    let agent = (agent-command ($agent | default "claude"))
     let found = find-task $task $project
     if $found == null {
         error make { msg: $"Task '($task)' not found" }
     }
-    print $"Starting Claude Code (hobby account) in ($found.path)"
+    print $"Starting ($agent.label) in ($found.path)"
     cd $found.path
-    ^chobby
+    run-external $agent.command
+}
+
+def agent-command [agent: string] {
+    match $agent {
+        "claude" => { command: "chobby", label: "Claude Code (hobby account)" }
+        "vibe" => { command: "vibe", label: "Mistral Vibe" }
+        _ => { error make { msg: $"an agent is claude or vibe, not '($agent)'" } }
+    }
 }
 
 # Open an alacritty window with an hcdev session for every open (not-done) task.
@@ -1935,18 +1946,19 @@ def sync-notes-session [] {
         print $"notes: no checkout at ($NOTES_REPO) — run `just clone-notes` in hobby-tooling"
         return
     }
-    if (which chobby | is-empty) {
-        print "notes: `chobby` is not on PATH — run `just install-chobby` in hobby-tooling"
+    let agent = (agent-command ($env.HOBBY_AGENT? | default "claude"))
+    if (which $agent.command | is-empty) {
+        print $"notes: `($agent.command)` is not on PATH — run `just install-chobby` in hobby-tooling, or install Vibe"
         return
     }
-    if ($env.CLAUDECODE? | default "") == "1" {
-        print "notes: already inside a Claude session, so not starting a second one. Run:"
-        print $"  cd ($NOTES_REPO); chobby '/sync-notes'"
+    if ($env.CLAUDECODE? | default "") == "1" or ($env.VIBE_SESSION? | is-not-empty) {
+        print "notes: already inside an agent session, so not starting a second one. Run:"
+        print $"  cd ($NOTES_REPO); ($agent.command) '/sync-notes'"
         return
     }
-    print $"notes: starting a hobby Claude session on /sync-notes in ($NOTES_REPO)"
+    print $"notes: starting ($agent.label) on /sync-notes in ($NOTES_REPO)"
     cd $NOTES_REPO
-    ^chobby "/sync-notes"
+    run-external $agent.command "/sync-notes"
 }
 
 # Bring every checkout on this disk into line with its remote.
@@ -1964,8 +1976,9 @@ def sync-notes-session [] {
 #                    A task branch exists to become a PR, so it is meant to
 #                    travel, and the wip commit is what lets the rebase run over a
 #                    tree that is mid-edit.
-#   the notes repo   a Claude session running `/sync-notes`, because its conflicts
-#                    and its commit messages are prose.
+#   the notes repo   an agent session running `/sync-notes`, because its conflicts
+#                    and its commit messages are prose. The agent is Claude, or
+#                    Vibe when $env.HOBBY_AGENT is `vibe`.
 export def "hwt sync" [
     --project (-p): string@project-completions   # Limit to one project
 ] {

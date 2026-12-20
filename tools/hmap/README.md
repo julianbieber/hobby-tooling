@@ -5,7 +5,7 @@
 | Type         | terminal app (ratatui) in its own zellij session             |
 | Binary       | `hmap`                                                       |
 | Owner        | @julianbieber                                                |
-| Dependencies | `zellij`, `hx`, `chobby` and `claude` on PATH                |
+| Dependencies | `zellij`, `hx`, `chobby` and `claude` on PATH; `vibe` for `--agent vibe` |
 | Status       | prototype                                                    |
 
 ## Description
@@ -16,7 +16,7 @@ page can be expanded: a question typed there goes to Claude, which writes a furt
 page. Pages are files, so they can be read again later without Claude.
 
 ```
-hmap [<dir>] --map <location> [--profile <hobby|work>]
+hmap [<dir>] --map <location> [--profile <hobby|work>] [--agent <claude|vibe>]
                                      explore <dir> with the map at <location>
 hmap view [<dir>] --map <location>   the viewer itself, which that session runs
 hmap check [<dir>] --map <location>  list what does not hold; exits 1 when something
@@ -26,12 +26,14 @@ hmap check [<dir>] --map <location>  list what does not hold; exits 1 when somet
 is assumed about where maps live. It is created when it does not exist.
 
 The session is called `hmap-<directory name>`. Its first tab is the map, its second the
-Claude that writes pages, on the hobby account or on the one `--profile` names. When the
-map has no `index.md`, that Claude starts by writing it, and the viewer stays empty until
-the page is there.
+agent that writes pages: Claude, on the hobby account or on the one `--profile` names, or
+with `--agent vibe` Mistral Vibe, which has only the hobby home. Vibe has no system prompt
+to append to, so the standing instructions Claude gets that way are the start of Vibe's
+first prompt. When the map has no `index.md`, the agent starts by writing it, and the
+viewer stays empty until the page is there.
 
-A second `hmap` on the same directory attaches to the session; with another map or
-another account it is refused until the running session is ended.
+A second `hmap` on the same directory attaches to the session; with another map, another
+account or another agent it is refused until the running session is ended.
 
 ## Keys
 

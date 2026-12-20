@@ -37,6 +37,7 @@ bin/{chobby, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
+settings/vibe.hooks.toml              # symlinked to ~/.vibe/hooks.toml by `just install-vibe`
 scripts/                              # install logic too involved for a justfile recipe
 lsps/hobby-mml-lsp/                   # forked HMML language server + grammar.md
 lsps/{claude,claude-skills,treesitter-class,path}-lsp/   # vendored from the work checkout
@@ -582,6 +583,38 @@ binding is not already `:sh hrun`.
 The command is kept out of `.helix/` because the fork's workspace trust pins a hash of
 every file under it: a command stored there would make every `hrun set` stale the grant
 and need `:workspace-trust` again. So only the first binding in a worktree needs a trust.
+
+## Two agents, Claude and Vibe, chosen beside the mode
+
+Mistral Vibe is a second agent CLI beside Claude Code, and the agent is a second axis
+beside the mode: picked at every session start, never remembered. `hcdev wt`/`new` take
+`--agent vibe` (`hcdev tab` too, for a session it starts), `hwt agent` replaces `hwt
+claude`, `hmap` takes `--agent vibe`, and on an hdash card `a` switches what its launch
+buttons start. A running session keeps its agent, read back from the agent pane's name
+(`claude` or `vibe`) the way its mode is read from `overview`, so a tab opened later
+matches it. The notes session `hwt sync` starts is Claude unless `$HOBBY_AGENT` is
+`vibe`, which keeps `hwt sync` free of flags. (`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
+`## interface-vibe-sessions`.)
+
+**Vibe starts as Claude does** — `vibe "/task:pickup"` where Claude runs `chobby
+"/task:pickup"` (`## vibe-pickup-start`): the goal is the same skills under both, so
+the launchers do not special-case Vibe. Whether a skill runs under Vibe is the
+`vibe-skills` aspect's question, not the launchers'. Vibe has no system prompt flag, so
+hmap's standing instructions are the start of Vibe's first prompt instead.
+
+**`~/.vibe` is the hobby Vibe home** (`## vibe-home`): there is no work Vibe, so no
+wrapper like `chobby` and no second `$VIBE_HOME`. `just install-vibe` points its
+`just-mcp`, `lsp-mcp` and `tree-extract` at the `hobby-*` binaries, editing
+`config.toml` in place with Vibe's own tomlkit, and links its `hooks.toml`.
+
+**The hooks are written once, against Claude's payload.** `hooks/vibe-adapter` turns a
+Vibe hook payload into Claude's shape, runs the named hook, and turns its answer back
+(`deny` for a block, `hook_specific_output` for context), so `session-state`,
+`task-context`, `tool-audit`, `mise-guard` and `track-pr` run unchanged under Vibe and
+learn the agent only from `HOBBY_AGENT=vibe`. A Vibe session's process is `vibe-rs`; the
+session-state record carries `agent`. Claude's `PermissionRequest` has no Vibe event, so
+`edit-before-execute` does not run there; the ctrl-g conversation view under Vibe is the
+`vibe-ctrl-g` aspect.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 
