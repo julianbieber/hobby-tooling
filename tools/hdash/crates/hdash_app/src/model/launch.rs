@@ -51,13 +51,23 @@ pub enum Mode {
     Claude,
 }
 
-impl Mode {
-    fn script(self, script: &str) -> String {
-        match self {
-            Self::Editor => script.to_owned(),
-            Self::Claude => format!("{script} --claude"),
-        }
+/// The agent CLI a new `hcdev` session's panes run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Agent {
+    #[default]
+    Claude,
+    Vibe,
+}
+
+fn script(script: &str, mode: Mode, agent: Agent) -> String {
+    let mut out = script.to_owned();
+    if mode == Mode::Claude {
+        out.push_str(" --claude");
     }
+    if agent == Agent::Vibe {
+        out.push_str(" --agent vibe");
+    }
+    out
 }
 
 const HCDEV_SCRIPT: &str =
@@ -103,13 +113,13 @@ fn launch_nu_with(dir: &str, title: &str, cmd: &str, envs: &[(&str, &str)]) {
     );
 }
 
-/// Open an `hcdev` session (Claude on the hobby account) in an existing worktree, in `mode`
-/// when it is not already running.
-pub fn launch_hcdev(dir: &Path, spec: &LaunchSpec, mode: Mode) {
+/// Open an `hcdev` session in an existing worktree, in `mode` and with `agent` when it is not
+/// already running.
+pub fn launch_hcdev(dir: &Path, spec: &LaunchSpec, mode: Mode, agent: Agent) {
     launch_nu(
         &dir.to_string_lossy(),
         &spec.session_title(),
-        &mode.script(HCDEV_SCRIPT),
+        &script(HCDEV_SCRIPT, mode, agent),
         spec,
     );
 }
@@ -118,11 +128,11 @@ pub fn launch_hcdev(dir: &Path, spec: &LaunchSpec, mode: Mode) {
 /// the main checkout's HEAD when it has none — and open an `hcdev` session in it, in one
 /// terminal. The task dir does not exist yet, so the terminal opens in the worktrees root;
 /// `hcdev wt` resolves the restored path itself from the three components.
-pub fn launch_restore(spec: &LaunchSpec, mode: Mode) {
+pub fn launch_restore(spec: &LaunchSpec, mode: Mode, agent: Agent) {
     launch_nu(
         &worktrees_root().to_string_lossy(),
         &spec.session_title(),
-        &mode.script(RESTORE_SCRIPT),
+        &script(RESTORE_SCRIPT, mode, agent),
         spec,
     );
 }
@@ -214,12 +224,23 @@ mod tests {
 
     #[test]
     fn claude_mode_ends_the_hcdev_command_with_its_flag() {
-        assert_eq!(Mode::Editor.script(HCDEV_SCRIPT), HCDEV_SCRIPT);
+        assert_eq!(
+            script(HCDEV_SCRIPT, Mode::Editor, Agent::Claude),
+            HCDEV_SCRIPT
+        );
         assert!(
-            Mode::Claude
-                .script(RESTORE_SCRIPT)
+            script(RESTORE_SCRIPT, Mode::Claude, Agent::Claude)
                 .ends_with("hcdev wt $env.HDASH_TASK --project $env.HDASH_PROJECT --topic $env.HDASH_TOPIC --claude")
         );
+    }
+
+    #[test]
+    fn vibe_ends_the_hcdev_command_with_the_agent_flag() {
+        assert!(
+            script(HCDEV_SCRIPT, Mode::Editor, Agent::Vibe)
+                .ends_with("--topic $env.HDASH_TOPIC --agent vibe")
+        );
+        assert!(script(HCDEV_SCRIPT, Mode::Claude, Agent::Vibe).ends_with("--claude --agent vibe"));
     }
 
     #[test]

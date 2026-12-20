@@ -1,5 +1,5 @@
-//! The zellij session a map is explored in: the page in one tab, Claude in a second,
-//! and at most one hx pane beside the page.
+//! The zellij session a map is explored in: the page in one tab, the agent — Claude or
+//! Vibe — in a second, and at most one hx pane beside the page.
 
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -39,9 +39,33 @@ impl Profile {
     }
 }
 
-/// How the Claude of a new session is started.
+/// The agent CLI a session runs. Vibe runs on its one home, which is the hobby one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent {
+    Claude,
+    Vibe,
+}
+
+impl Agent {
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Agent::Claude, Agent::Vibe]
+            .into_iter()
+            .find(|a| a.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude",
+            Agent::Vibe => "vibe",
+        }
+    }
+}
+
+/// How the agent of a new session is started.
 #[derive(Debug, Clone, Copy)]
-pub struct Claude<'a> {
+pub struct Start<'a> {
+    pub agent: Agent,
+    /// The Claude account; not read for Vibe.
     pub profile: Profile,
     /// Its standing instructions.
     pub guide: &'a str,
@@ -103,19 +127,37 @@ fn quoted(text: &str) -> String {
     Value::from(text).to_string()
 }
 
-fn layout(program: &str, dir: &str, location: &str, claude: &Claude) -> String {
-    let mut words = claude.profile.command().to_vec();
-    words.extend([
-        "--add-dir",
-        location,
-        "--append-system-prompt",
-        claude.guide,
-    ]);
-    words.extend(claude.prompt);
-    let mut words = words.into_iter().map(quoted);
+fn agent_words(location: &str, start: &Start) -> Vec<String> {
+    match start.agent {
+        Agent::Claude => {
+            let mut words: Vec<String> = start
+                .profile
+                .command()
+                .iter()
+                .map(|w| w.to_string())
+                .collect();
+            words.extend(
+                ["--add-dir", location, "--append-system-prompt", start.guide].map(String::from),
+            );
+            words.extend(start.prompt.map(String::from));
+            words
+        }
+        Agent::Vibe => {
+            let first = match start.prompt {
+                Some(prompt) => format!("{}\n\n{prompt}", start.guide),
+                None => start.guide.to_string(),
+            };
+            vec!["vibe".into(), "--add-dir".into(), location.into(), first]
+        }
+    }
+}
+
+fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
+    let mut words = agent_words(location, start).into_iter().map(|w| quoted(&w));
     let command = words.next().unwrap_or_default();
     let args = words.collect::<Vec<_>>().join(" ");
     let [program, dir, location] = [program, dir, location].map(quoted);
+    let agent = quoted(start.agent.name());
     format!(
         "layout {{
     default_tab_template {{
@@ -129,8 +171,8 @@ fn layout(program: &str, dir: &str, location: &str, claude: &Claude) -> String {
             args \"view\" {dir} \"--map\" {location}
         }}
     }}
-    tab name=\"claude\" {{
-        pane name=\"claude\" cwd={dir} command={command} {{
+    tab name={agent} {{
+        pane name={agent} cwd={dir} command={command} {{
             args {args}
         }}
     }}
@@ -143,7 +185,7 @@ fn layout(program: &str, dir: &str, location: &str, claude: &Claude) -> String {
 /// zellij session the client is switched over; anywhere else this process is replaced.
 /// Returns only on error or after switching. A running session for another directory of
 /// the same name, another map or another account is an error.
-pub fn enter(dir: &Path, location: &Path, claude: &Claude) -> Result<(), String> {
+pub fn enter(dir: &Path, location: &Path, start: &Start) -> Result<(), String> {
     let text = |path: &Path| {
         path.to_str()
             .map(str::to_string)
@@ -156,7 +198,11 @@ pub fn enter(dir: &Path, location: &Path, claude: &Claude) -> Result<(), String>
         .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("hmap");
     let shown = runtime.join(format!("{session}.shows"));
-    let shows = format!("{dir_text}\n{location_text}\n{}\n", claude.profile.name());
+    let account = match start.agent {
+        Agent::Claude => start.profile.name(),
+        Agent::Vibe => "vibe",
+    };
+    let shows = format!("{dir_text}\n{location_text}\n{account}\n");
     let state = is_live(&session);
     if state == Some(true) {
         let running = std::fs::read_to_string(&shown).unwrap_or_default();
@@ -178,7 +224,7 @@ pub fn enter(dir: &Path, location: &Path, claude: &Claude) -> Result<(), String>
         let file = runtime.join(format!("{session}.kdl"));
         let failed = |e: std::io::Error| format!("{}: {e}", runtime.display());
         std::fs::create_dir_all(&runtime).map_err(failed)?;
-        let rendered = layout(&text(&program)?, &dir_text, &location_text, claude);
+        let rendered = layout(&text(&program)?, &dir_text, &location_text, start);
         std::fs::write(&file, rendered).map_err(failed)?;
         std::fs::write(&shown, shows).map_err(failed)?;
         let made = detached(&[
@@ -286,15 +332,17 @@ fn quoted_argument(text: &str) -> String {
     }
 }
 
-/// Sends `message` to the session's Claude as a prompt. A busy Claude takes it up after
+/// Sends `message` to the session's agent as a prompt. A busy agent takes it up after
 /// its current turn, and a prompt half typed there is kept.
-pub fn ask_claude(message: &str) -> Result<(), String> {
+pub fn ask_agent(message: &str) -> Result<(), String> {
     let panes = panes()?;
     let claude = panes
         .iter()
-        .filter(|p| is_running_terminal(p) && (runs(p, "chobby") || runs(p, "claude")))
+        .filter(|p| {
+            is_running_terminal(p) && ["chobby", "claude", "vibe"].iter().any(|c| runs(p, c))
+        })
         .find_map(pane_id)
-        .ok_or("this session has no running Claude pane")?;
+        .ok_or("this session has no running agent pane")?;
     zellij(&["action", "write", "-p", &claude, CTRL_S])?;
     std::thread::sleep(SETTLE);
     zellij(&["action", "paste", "-p", &claude, message])?;
@@ -325,7 +373,8 @@ mod tests {
 
     #[test]
     fn the_work_account_does_not_inherit_the_hobby_one() {
-        let claude = |profile, prompt| Claude {
+        let claude = |profile, prompt| Start {
+            agent: Agent::Claude,
             profile,
             guide: "g",
             prompt,
@@ -343,6 +392,22 @@ mod tests {
         let hobby = layout("hmap", "/d", "/m", &claude(Profile::Hobby, None));
         assert!(hobby.contains("command=\"chobby\""));
         assert!(hobby.contains(r#"args "--add-dir" "/m" "--append-system-prompt" "g""#));
+    }
+
+    #[test]
+    fn vibe_gets_the_guide_in_front_of_its_first_prompt() {
+        let start = |prompt| Start {
+            agent: Agent::Vibe,
+            profile: Profile::Hobby,
+            guide: "g",
+            prompt,
+        };
+        let asked = layout("hmap", "/d", "/m", &start(Some("p")));
+        assert!(asked.contains("tab name=\"vibe\""));
+        assert!(asked.contains("command=\"vibe\""));
+        assert!(asked.contains(r#"args "--add-dir" "/m" "g\n\np""#));
+        let idle = layout("hmap", "/d", "/m", &start(None));
+        assert!(idle.contains(r#"args "--add-dir" "/m" "g""#));
     }
 
     #[test]

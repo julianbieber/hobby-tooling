@@ -9,7 +9,7 @@ use ratatui::layout::Position;
 use super::{CardButton, Control, DashView};
 use crate::app::Action;
 use crate::model::item::{Item, Stage, rank_projects};
-use crate::model::launch::Mode;
+use crate::model::launch::{Agent, Mode};
 use crate::model::task::{Task, TaskId};
 use crate::widgets::{WHEEL_LINES, is_hidden};
 
@@ -79,9 +79,25 @@ impl DashView {
             KeyCode::Enter | KeyCode::Char(' ') => {
                 return self.focus.clone().and_then(|c| self.activate(c));
             }
+            KeyCode::Char('a') => {
+                if let Some(id) = self.selected.clone()
+                    && !self.ui.vibe.remove(&id)
+                {
+                    self.ui.vibe.insert(id);
+                }
+            }
             _ => {}
         }
         None
+    }
+
+    /// The agent the launch buttons of `id`'s card start.
+    pub(super) fn agent(&self, id: &TaskId) -> Agent {
+        if self.ui.vibe.contains(id) {
+            Agent::Vibe
+        } else {
+            Agent::Claude
+        }
     }
 
     /// Pasted text goes into the filter field, focusing it.
@@ -224,10 +240,11 @@ impl DashView {
                 } else {
                     Mode::Editor
                 };
+                let agent = self.agent(&id);
                 let stage = Item { task: &task }.stage();
                 return match stage {
-                    Stage::NotStarted | Stage::Removed => Some(Action::Restore(task, mode)),
-                    Stage::Active | Stage::Done => Some(Action::Hcdev(task, mode)),
+                    Stage::NotStarted | Stage::Removed => Some(Action::Restore(task, mode, agent)),
+                    Stage::Active | Stage::Done => Some(Action::Hcdev(task, mode, agent)),
                 };
             }
         }

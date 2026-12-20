@@ -15,6 +15,7 @@ use super::{CardButton, Control, DashView, PullState};
 use crate::facets::{Chip, Facts, Group, candidates, count, facts, passes};
 use crate::focus::Presence;
 use crate::model::item::{Item, Stage, backlog_visible, rank_projects};
+use crate::model::launch::Agent;
 use crate::model::project::Project;
 use crate::model::task::{AspectRef, Pr, PrStatus, Repo, Task, TaskId, TodoCount, TodoStatus};
 use crate::session::{Session, SessionState, now_secs};
@@ -604,7 +605,11 @@ impl DashView {
             };
             header.push(badge(&session_label(&session, now), bg));
         }
-        let main_label = self.main_label(item);
+        let vibe = self.agent(&task.id) == Agent::Vibe && self.starts_session(task);
+        let mut main_label = self.main_label(item);
+        if vibe {
+            main_label.push_str(" · Vibe");
+        }
         for (i, b) in card_buttons(task, self.starts_session(task))
             .into_iter()
             .enumerate()
@@ -618,6 +623,7 @@ impl DashView {
                 CardButton::Notes => "Notes".to_owned(),
                 CardButton::Hide => "Hide".to_owned(),
                 CardButton::Main => main_label.clone(),
+                CardButton::Claude if vibe => "Overview · Vibe".to_owned(),
                 CardButton::Claude => "Claude mode".to_owned(),
             };
             let button = button(

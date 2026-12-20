@@ -239,10 +239,10 @@ impl App {
 
     fn ask(&mut self, concept: &str, details: &str) {
         let request = Request::new(&self.map, &self.pending, &self.at.page, concept, details);
-        match session::ask_claude(&request.message(&self.map)) {
+        match session::ask_agent(&request.message(&self.map)) {
             Ok(()) => {
                 self.field = None;
-                self.status = Some(format!("asked Claude for {}.md", request.name));
+                self.status = Some(format!("asked the agent for {}.md", request.name));
                 self.pending.push(request);
             }
             Err(message) => self.status = Some(message),
@@ -627,14 +627,14 @@ impl App {
             return Line::styled(format!(" {status}"), Style::new().fg(Color::Yellow));
         }
         if self.field.is_some() {
-            return Line::styled(" enter ask Claude · esc cancel · ctrl-u clear", dim);
+            return Line::styled(" enter ask the agent · esc cancel · ctrl-u clear", dim);
         }
         if self.list.is_some() {
             return Line::styled(" type to filter · ↑/↓ move · enter jump · esc close", dim);
         }
         if !self.map.pages.contains_key(&self.at.page) {
             let missing = format!(
-                " {}.md is not written yet; Claude works on it, or waits for your answer, in the claude tab · q quit",
+                " {}.md is not written yet; the agent works on it, or waits for your answer, in its tab · q quit",
                 self.at.page
             );
             return Line::styled(missing, dim);

@@ -122,6 +122,8 @@ pub struct UiState {
     pub query: String,
     /// The filter chips that are on (in-memory).
     pub chips: Filters,
+    /// Tasks whose launch buttons start Vibe rather than Claude (in-memory; Claude by default).
+    pub vibe: HashSet<TaskId>,
 }
 
 /// The scanned model.

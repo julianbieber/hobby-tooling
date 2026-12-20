@@ -117,9 +117,12 @@ check "done --dropped writes the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES
 hwt 'hwt undone parent --project p' >/dev/null
 check "undone clears the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" null
 
-claude_args() { nu -c "source $REPO/dotfiles/nushell/hcdev.nu; $1" | awk '/command="chobby"/ { n++; a[n] = ""; open = /\{$/; next } open && /args/ { split($0, q, "\""); a[n] = q[2]; open = 0 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "," : ""), a[i] }'; }
-check "an aspect tab starts chobby with /task:pickup" "$(claude_args 'hcdev-tab-layout editor')" /task:pickup
-check "a task session starts its own tab bare and its aspect tabs with /task:pickup" "$(claude_args 'hcdev-task-layout parent [{name: a, dir: /tmp}] claude')" ,/task:pickup
+agent_args() { nu -c "source $REPO/dotfiles/nushell/hcdev.nu; $2" | awk -v cmd="command=\"$1\"" 'index($0, cmd) { n++; a[n] = ""; open = /\{$/; next } open && /args/ { split($0, q, "\""); a[n] = q[2]; open = 0 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "," : ""), a[i] }'; }
+check "an aspect tab starts chobby with /task:pickup" "$(agent_args chobby 'hcdev-tab-layout editor claude')" /task:pickup
+check "a task session starts its own tab bare and its aspect tabs with /task:pickup" "$(agent_args chobby 'hcdev-task-layout parent [{name: a, dir: /tmp}] claude claude')" ,/task:pickup
+check "a Vibe aspect tab starts vibe with /task:pickup" "$(agent_args vibe 'hcdev-tab-layout claude vibe')" /task:pickup
+check "a Vibe task session runs vibe in every tab, as Claude's does" "$(agent_args vibe 'hcdev-task-layout parent [{name: a, dir: /tmp}] editor vibe')" ,/task:pickup
+check "a Vibe session runs no chobby" "$(agent_args chobby 'hcdev-task-layout parent [{name: a, dir: /tmp}] editor vibe')" ""
 
 hook_out() { printf '{"cwd":"%s"}' "$HOME/fun_worktrees/p/t/parent" | "$REPO/hooks/task-context/hook.sh"; }
 case "$(hook_out)" in

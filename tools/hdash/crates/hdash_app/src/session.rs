@@ -304,7 +304,7 @@ fn read_proc_stat(pid: u32) -> Option<ProcStat> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let (_, rest) = stat.split_once('(')?;
     let (comm, tail) = rest.rsplit_once(')')?;
-    if comm != "claude" {
+    if comm != "claude" && comm != "vibe-rs" {
         return None;
     }
     let fields: Vec<&str> = tail.split_whitespace().collect();

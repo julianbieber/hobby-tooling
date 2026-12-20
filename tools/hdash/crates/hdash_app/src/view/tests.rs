@@ -10,7 +10,7 @@ use ratatui::layout::Rect;
 
 use super::*;
 use crate::app::Action;
-use crate::model::launch::Mode;
+use crate::model::launch::{Agent, Mode};
 use crate::model::project::Project;
 use crate::model::task::{AspectRef, GitInfo, OpenItem, Pr, PrStatus, Repo, Todo, TodoStatus};
 use crate::session::Session;
@@ -165,25 +165,25 @@ fn clicks_run_the_control_drawn_under_the_pointer() {
     let open = find(&buf, "[Open hcdev]", Some("task-a"), 0);
     assert_eq!(
         click(&mut view, open),
-        Some(Action::Hcdev(a.clone(), Mode::Editor))
+        Some(Action::Hcdev(a.clone(), Mode::Editor, Agent::Claude))
     );
     let buf = frame(&mut view);
     let restore = find(&buf, "[Restore]", Some("task-b"), 0);
     assert_eq!(
         click(&mut view, restore),
-        Some(Action::Restore(b.clone(), Mode::Editor))
+        Some(Action::Restore(b.clone(), Mode::Editor, Agent::Claude))
     );
     let buf = frame(&mut view);
     let claude = find(&buf, "[Claude mode]", Some("task-b"), 0);
     assert_eq!(
         click(&mut view, claude),
-        Some(Action::Restore(b.clone(), Mode::Claude))
+        Some(Action::Restore(b.clone(), Mode::Claude, Agent::Claude))
     );
     let buf = frame(&mut view);
     let claude = find(&buf, "[Claude mode]", Some("task-a"), 0);
     assert_eq!(
         click(&mut view, claude),
-        Some(Action::Hcdev(a.clone(), Mode::Claude))
+        Some(Action::Hcdev(a.clone(), Mode::Claude, Agent::Claude))
     );
 
     let buf = frame(&mut view);
@@ -218,6 +218,36 @@ fn navigation_keys_move_selection_and_button_focus() {
 }
 
 #[test]
+fn the_agent_key_switches_what_the_selected_card_launches() {
+    let mut view = view(vec![task("n1"), task("n2")]);
+    frame(&mut view);
+    let launched = |action: Option<Action>| match action {
+        Some(Action::Hcdev(task, _, agent) | Action::Restore(task, _, agent)) => {
+            Some((task.id.name, agent))
+        }
+        _ => None,
+    };
+    assert_eq!(
+        launched(press(&mut view, KeyCode::Enter)),
+        Some(("n1".to_string(), Agent::Claude))
+    );
+    press(&mut view, KeyCode::Char('a'));
+    assert!(screen(&frame(&mut view)).contains(" · Vibe]"));
+    assert_eq!(
+        launched(press(&mut view, KeyCode::Enter)),
+        Some(("n1".to_string(), Agent::Vibe))
+    );
+    press(&mut view, KeyCode::Char('ä'));
+    assert_eq!(
+        launched(press(&mut view, KeyCode::Enter)),
+        Some(("n2".to_string(), Agent::Claude))
+    );
+    press(&mut view, KeyCode::Char('ü'));
+    press(&mut view, KeyCode::Char('a'));
+    assert!(!screen(&frame(&mut view)).contains(" · Vibe]"));
+}
+
+#[test]
 fn selection_follows_its_task_across_a_resort() {
     let mut view = view(vec![task("n1"), task("n2"), task("n3"), task("n4")]);
     frame(&mut view);
@@ -227,6 +257,7 @@ fn selection_follows_its_task_across_a_resort() {
         Some(Action::Hcdev(
             view.task(&id(name)).unwrap().clone(),
             Mode::Editor,
+            Agent::Claude,
         ))
     };
 
@@ -273,7 +304,7 @@ fn the_primary_button_follows_the_stage() {
     let start = find(&buf, "[Start task]", Some("fresh"), 0);
     assert_eq!(
         click(&mut view, start),
-        Some(Action::Restore(fresh, Mode::Editor))
+        Some(Action::Restore(fresh, Mode::Editor, Agent::Claude))
     );
 }
 
