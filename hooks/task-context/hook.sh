@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# SessionStart hook: tell Claude which hobby task this session is in, where its
-# notes live, and whether it is done or blocked.
+# SessionStart hook: tell Claude which hobby task — and, in an aspect worktree,
+# which aspect of it — this session is in, where their notes live, and the
+# recorded state.
 #
 # This is the slimmed-down counterpart of the work `task-projects` hook. That one
 # existed mainly because a work task directory is a *container* of repo worktrees
@@ -11,11 +12,13 @@
 #
 # Input: JSON on stdin from Claude Code SessionStart, with { cwd, source, ... }.
 # Output (exit 0): JSON { hookSpecificOutput: { hookEventName, additionalContext } }.
-# Effect-only: never blocks; prints nothing when cwd is not a task.
+# Effect-only: never blocks; prints nothing when cwd is neither a task nor an
+# aspect worktree.
 
 set -uo pipefail
 
 WORKTREE_BASE="$HOME/fun_worktrees"
+ASPECT_BASE="$HOME/fun_aspects"
 NOTES_BASE="$HOME/fun_repos/hobby-mimisbrunnr/notes"
 PROJECTS_BASE="$HOME/fun_repos"
 
@@ -23,13 +26,13 @@ INPUT=$(cat)
 CWD=$(printf '%s' "$INPUT" | jaq -r '.cwd // empty' 2>/dev/null || true)
 CWD="${CWD:-$PWD}"
 
-# Only act inside a task path: ~/fun_worktrees/<project>/<topic>/<task>[/...].
+ASPECT=""
 case "$CWD" in
-  "$WORKTREE_BASE"/*/*/*) ;;
+  "$ASPECT_BASE"/*/*/*/*) REL="${CWD#"$ASPECT_BASE"/}" ;;
+  "$WORKTREE_BASE"/*/*/*) REL="${CWD#"$WORKTREE_BASE"/}" ;;
   *) exit 0 ;;
 esac
 
-REL="${CWD#"$WORKTREE_BASE"/}"
 PROJECT="${REL%%/*}"
 REST="${REL#*/}"
 TOPIC="${REST%%/*}"
@@ -37,14 +40,33 @@ REST="${REST#*/}"
 TASK="${REST%%/*}"
 [ -n "$PROJECT" ] && [ -n "$TOPIC" ] && [ -n "$TASK" ] || exit 0
 
-TASK_DIR="$WORKTREE_BASE/$PROJECT/$TOPIC/$TASK"
+case "$CWD" in
+  "$ASPECT_BASE"/*)
+    REST="${REST#*/}"
+    ASPECT="${REST%%/*}"
+    [ -n "$ASPECT" ] || exit 0
+    TASK_DIR="$ASPECT_BASE/$PROJECT/$TOPIC/$TASK/$ASPECT"
+    ;;
+  *) TASK_DIR="$WORKTREE_BASE/$PROJECT/$TOPIC/$TASK" ;;
+esac
 [ -d "$TASK_DIR" ] || exit 0
 
 NOTES_DIR="$NOTES_BASE/$PROJECT/$TOPIC/$TASK"
 MAIN_REPO="$PROJECTS_BASE/$PROJECT"
 
 CTX="Hobby task **${TASK}** — project \`${PROJECT}\`, topic \`${TOPIC}\`."$'\n'
-CTX="${CTX}This directory is the git worktree itself (single-repo task); the main checkout is \`${MAIN_REPO/#$HOME/\~}\`."$'\n'
+if [ -n "$ASPECT" ]; then
+  ASPECT_NOTES="$NOTES_DIR/aspects/$ASPECT"
+  CTX="${CTX}This directory is the worktree of aspect **${ASPECT}** of that task, on branch \`${TASK}@${ASPECT}\`; the main checkout is \`${MAIN_REPO/#$HOME/\~}\`."$'\n'
+  if [ -f "$ASPECT_NOTES/aspect.json" ]; then
+    aspect_v=$(jaq -r '"kind=" + (.kind // "research") + ", state=" + (.state // "open")' "$ASPECT_NOTES/aspect.json" 2>/dev/null || echo "unreadable")
+    CTX="${CTX}Aspect notes: \`${ASPECT_NOTES/#$HOME/\~}\` (\`brief.md\`, \`aspect.json\`: ${aspect_v})"$'\n'
+  else
+    CTX="${CTX}Aspect notes would be \`${ASPECT_NOTES/#$HOME/\~}\`, but it has no \`aspect.json\`."$'\n'
+  fi
+else
+  CTX="${CTX}This directory is the git worktree itself (single-repo task); the main checkout is \`${MAIN_REPO/#$HOME/\~}\`."$'\n'
+fi
 
 # --- task.json state (notes repo) --------------------------------------------
 META="$NOTES_DIR/task.json"

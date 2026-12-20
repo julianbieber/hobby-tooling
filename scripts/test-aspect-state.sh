@@ -117,11 +117,9 @@ check "done --dropped writes the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES
 hwt 'hwt undone parent --project p' >/dev/null
 check "undone clears the dropped mark" "$(jaq -r '.dropped' "$TASK_NOTES/task.json")" null
 
-for row in "open:/task:aspect" "active:--continue /task:aspect" "pr:--continue /task:aspect" "reported:--continue" "done:--continue" "closed:--continue"; do
-    state="${row%%:*}"
-    aspect_json "{\"state\":\"$state\"}"
-    check "haspect on $state" "$(cd "$ASPECT_WT" && ZELLIJ_PANE_ID='' "$REPO/bin/haspect")" "${row#*:}"
-done
+claude_args() { nu -c "source $REPO/dotfiles/nushell/hcdev.nu; $1" | awk '/command="chobby"/ { n++; a[n] = ""; open = /\{$/; next } open && /args/ { split($0, q, "\""); a[n] = q[2]; open = 0 } END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "," : ""), a[i] }'; }
+check "an aspect tab starts chobby with /task:pickup" "$(claude_args 'hcdev-tab-layout editor')" /task:pickup
+check "a task session starts its own tab bare and its aspect tabs with /task:pickup" "$(claude_args 'hcdev-task-layout parent [{name: a, dir: /tmp}] claude')" ,/task:pickup
 
 hook_out() { printf '{"cwd":"%s"}' "$HOME/fun_worktrees/p/t/parent" | "$REPO/hooks/task-context/hook.sh"; }
 case "$(hook_out)" in
@@ -129,5 +127,13 @@ case "$(hook_out)" in
     *) r=no ;;
 esac
 check "the session-start context names the status rule" "$r" yes
+
+aspect_json '{"kind":"code","state":"pr"}'
+aspect_ctx="$(printf '{"cwd":"%s"}' "$ASPECT_WT" | "$REPO/hooks/task-context/hook.sh")"
+case "$aspect_ctx" in
+    *"aspect **code-one**"*"aspects/code-one"*"kind=code, state=pr"*"Task status: done=false"*) r=yes ;;
+    *) r=no ;;
+esac
+check "an aspect worktree's session-start context names the aspect, its notes and the task" "$r" yes
 
 exit "$FAILED"

@@ -5,14 +5,13 @@
 | Type         | skill                                                          |
 | Install path | `~/.claude-hobby/commands/task/aspect.md` → `/task:aspect`     |
 | Owner        | @julianbieber                                                  |
-| Dependencies | `haspect` (starts it in the tab), `/research`, `/task:build`   |
+| Dependencies | `/task:pickup` (starts it in the tab), `/research`, `/task:build` |
 | Status       | experimental                                                   |
 
 ## Description
 
-What every aspect's tab runs, whatever its kind. `haspect` starts it while the
-aspect's `aspect.json` says `open`, and resumes the tab's conversation after
-that. It reads the brief `/aspect` wrote and the task's recorded context, then
+What every aspect's tab runs, whatever its kind. `/task:pickup` starts it in a
+fresh session while the aspect's `aspect.json` says it is unfinished. It reads the brief `/aspect` wrote and the task's recorded context, then
 works the aspect by its kind:
 
 - **research** — answers the question with `/research` and spikes in the
