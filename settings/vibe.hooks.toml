@@ -1,6 +1,7 @@
 # The hobby hooks under Mistral Vibe, linked to ~/.vibe/hooks.toml by `just install-vibe`.
 # Each runs its Claude Code hook through vibe-adapter, which translates the payload both
-# ways; settings/hobby.settings.json registers the same hooks for Claude.
+# ways; settings/hobby.settings.json registers the same hooks for Claude. Only
+# claude-conversation reads Vibe's payload itself.
 
 [[hooks]]
 name = "task-context"
@@ -52,6 +53,25 @@ name = "session-state-post-tool"
 type = "post_tool"
 command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
 timeout = 5.0
+
+[[hooks]]
+name = "claude-conversation-prompt"
+type = "pre_agent"
+match = "main"
+command = '$HOME/.claude-hobby/hooks/claude-conversation.sh'
+timeout = 10.0
+
+[[hooks]]
+name = "claude-conversation-reply"
+type = "post_llm"
+command = '$HOME/.claude-hobby/hooks/claude-conversation.sh'
+timeout = 10.0
+
+[[hooks]]
+name = "claude-conversation-post-tool"
+type = "post_tool"
+command = '$HOME/.claude-hobby/hooks/claude-conversation.sh'
+timeout = 10.0
 
 [[hooks]]
 name = "session-state-stop"

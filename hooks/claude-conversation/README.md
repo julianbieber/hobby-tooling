@@ -1,11 +1,11 @@
 # claude-conversation
 
-**Event:** `PostToolUse` (all tools), `Stop`
-**Install:** `~/.claude-hobby/hooks/claude-conversation.sh` (`just install-hooks`)
+**Event:** `PostToolUse` (all tools), `Stop`; under Vibe `pre_agent`, `post_llm`, `post_tool`
+**Install:** `~/.claude-hobby/hooks/claude-conversation.sh` (`just install-hooks`), and `just install-vibe` for Vibe
 **Viewer:** `bin/hx-claude` → `~/.local/bin` (`just install-conversation`), as `$EDITOR`
-**Dependencies:** `jaq`, and `hx` for the viewer
+**Dependencies:** `jaq`, `flock`, and `hx` for the viewer
 
-Renders the live Claude Code conversation into a Markdown file so **ctrl-g** can
+Renders the live Claude Code or Mistral Vibe conversation into a Markdown file so **ctrl-g** can
 show it. ctrl-g opens `$EDITOR` on the prompt buffer; with `EDITOR=hx-claude`
 that becomes Helix with the conversation so far in a vsplit beside it.
 
@@ -14,7 +14,7 @@ that becomes Helix with the conversation so far in a vsplit beside it.
 - **`hook.sh`** — the dumper. Reads `transcript_path` from the hook's stdin JSON
   and rebuilds a clean, self-contained conversation:
 
-  - user prompts (`## 🧑 User`), assistant prose (`## 🤖 Claude`);
+  - user prompts (`## 🧑 User`), assistant prose (`## 🤖 Claude` or `## 🤖 Vibe`);
   - every tool call with its real input — Bash commands verbatim in a ```` ```bash ````
     block, other tools as input JSON with long string values truncated at 500
     chars;
@@ -41,6 +41,15 @@ $env.EDITOR = "hx-claude"   # ~/.config/nushell/env.nu
 `just doctor` warns when it doesn't point here, because a dump nothing opens is
 just as invisible as no dump at all.
 
+## Under Vibe
+
+The hook reads Vibe's payloads directly, not through `vibe-adapter`: `post_llm`, which
+carries the reply and the tool calls of each model call, has no Claude counterpart. Each
+payload is appended to `/tmp/vibe-conversation-<session id>.jsonl` as a Claude transcript
+record, and the view is rendered from that log. So the view starts at the first event the
+hook saw. Parallel tool calls end together, so append and render run under a lock on the
+log. Subagents, told by `parent_session_id`, are left out.
+
 ## Per-pane keying
 
 Both derive the same path, `/tmp/claude-conversation-<key>.md`, where `<key>` is
@@ -66,6 +75,8 @@ each time, so each ctrl-g shows the conversation as of then. Helix has no file
 watcher, so `:reload` is what refreshes a view left open across a turn.
 
 ## Testing it without a session
+
+`./test.sh` renders a fixture for each agent. Against a real Claude transcript:
 
 ```bash
 echo '{"transcript_path":"'"$HOME"'/.claude-hobby/projects/<proj>/<session>.jsonl"}' \

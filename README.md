@@ -77,12 +77,12 @@ The two vendored sets differ in one respect, on purpose:
 
 ### Reading the conversation with ctrl-g
 
-**ctrl-g** in Claude Code opens `$EDITOR` on the prompt buffer. With
+**ctrl-g** in Claude Code or Mistral Vibe opens `$EDITOR` on the prompt buffer. With
 `EDITOR=hx-claude` it opens the conversation so far beside it, so you can read
 what just happened while writing the next prompt.
 
 The `claude-conversation` hook rewrites
-`/tmp/claude-conversation-$ZELLIJ_SESSION_NAME.md` after every tool call and at
+`/tmp/claude-conversation-$ZELLIJ_SESSION_NAME-p$ZELLIJ_PANE_ID.md` after every tool call and at
 the end of every turn; `hx-claude` vsplits it next to the prompt buffer, at its
 last line. Both halves ship here (`hooks/claude-conversation/`, `bin/hx-claude`),
 so this works on a machine that has only this repo. `just doctor` names either
