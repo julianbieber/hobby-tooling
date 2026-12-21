@@ -4,6 +4,10 @@
 # hooks.toml is this repo's settings/vibe.hooks.toml, so the hobby hooks run under
 # Vibe as they do under Claude. Vibe's signature on commits is turned off.
 #
+# Its AGENTS.md is the global hobby rules Claude reads as ~/.claude-hobby/CLAUDE.md,
+# and ~/fun_worktrees, ~/fun_aspects and ~/fun_repos are trusted: Vibe ignores a
+# project's AGENTS.md, and stops at a prompt, in a folder it does not trust.
+#
 # config.toml is edited in place with Vibe's own tomlkit, which keeps every other
 # setting and comment. It is copied to config.toml.pre-hobby-tooling.<timestamp>
 # first, and the path printed. Re-running changes nothing once it is right.
@@ -82,3 +86,29 @@ for s in "${servers[@]}"; do
 done
 
 "$HERE/link-dotfile.sh" "$REPO/settings/vibe.hooks.toml" "$HOME_DIR/hooks.toml"
+"$HERE/link-dotfile.sh" "$REPO/dotfiles/claude-md/hobby.CLAUDE.md" "$HOME_DIR/AGENTS.md"
+
+"$PY" -I - "$HOME_DIR/trusted_folders.toml" "$HOME/fun_worktrees" "$HOME/fun_aspects" "$HOME/fun_repos" <<'EOF'
+import os
+import sys
+import tomlkit
+
+path, *trees = sys.argv[1:]
+trees = [os.path.realpath(t) for t in trees]
+doc = tomlkit.document()
+if os.path.exists(path):
+    with open(path) as f:
+        doc = tomlkit.parse(f.read())
+trusted = list(doc.get("trusted", []))
+untrusted = list(doc.get("untrusted", []))
+missing = [t for t in trees if t not in trusted]
+if missing or any(t in untrusted for t in trees):
+    doc["trusted"] = tomlkit.item(trusted + missing).multiline(True)
+    doc["untrusted"] = [u for u in untrusted if u not in trees]
+    new = path + ".new"
+    with open(new, "w") as f:
+        f.write(tomlkit.dumps(doc))
+    os.replace(new, path)
+for t in trees:
+    print(f"  trusted {t}")
+EOF

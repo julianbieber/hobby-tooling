@@ -81,5 +81,5 @@ Claude Code pane; `claude-lsp` discovers the Claude pane automatically (or set
   dispatches the prompt.
 - Pane discovery is heuristic unless `CLAUDE_PANE_ID` is set.
 - `~/Notes/ai_tasks/llm_workflow/helix_integration/`, referenced in this crate's
-  `CLAUDE.md`, is a stale path from before the notes moved into a dedicated
+  `AGENTS.md`, is a stale path from before the notes moved into a dedicated
   repo; ignore it.

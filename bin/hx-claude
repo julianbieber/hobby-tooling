@@ -11,7 +11,7 @@
 #
 # Keeps the upstream name on purpose. $EDITOR is one variable shared by both
 # accounts, so a hobby-prefixed second name could not isolate anything — it would
-# just be a name nothing points at. One wrapper serves both; see CLAUDE.md.
+# just be a name nothing points at. One wrapper serves both; see AGENTS.md.
 
 set -uo pipefail
 

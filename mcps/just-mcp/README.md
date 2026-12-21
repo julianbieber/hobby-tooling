@@ -28,8 +28,8 @@ Four tools:
 Introspection is delegated to `just` itself (`just --dump --dump-format json`),
 so parameter metadata always matches the installed `just` version.
 
-Full architecture reference lives in `CLAUDE.md` in this folder (auto-loaded by
-Claude when working here).
+Full architecture reference lives in `AGENTS.md` in this folder (auto-loaded by
+either agent when working here).
 
 ## Installation
 

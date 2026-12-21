@@ -1,7 +1,7 @@
 # claude-lsp
 
 Vendored into hobby-tooling from the work tooling checkout so a hobby-only machine
-can build it. Same binary name as that copy — see the repo `CLAUDE.md` for why, and
+can build it. Same binary name as that copy — see the repo `AGENTS.md` for why, and
 for what that means when both are rebuilt.
 
 **Journal:** `~/fun_repos/hobby-mimisbrunnr/notes/hobby-tooling/`

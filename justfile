@@ -221,11 +221,11 @@ install-skills: _root-notice
     done
     @if command -v vibe >/dev/null 2>&1; then "{{REPO_ROOT}}"/scripts/link-vibe-skills.sh; fi
 
-# CLAUDE.md for the worktree tree
+# AGENTS.md for the worktree tree, which both agents read
 install-claude-md: _root-notice
     @mkdir -p "$HOME/fun_worktrees"
-    @ln -sf "{{REPO_ROOT}}/dotfiles/claude-md/fun_worktrees.CLAUDE.md" "$HOME/fun_worktrees/CLAUDE.md"
-    @echo "  linked fun_worktrees.CLAUDE.md"
+    @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/claude-md/fun_worktrees.AGENTS.md" "$HOME/fun_worktrees/AGENTS.md"
+    @if [ -h "$HOME/fun_worktrees/CLAUDE.md" ]; then rm "$HOME/fun_worktrees/CLAUDE.md"; fi
     @echo "  (~/CLAUDE.md stays the WORK file; the hobby account reads {{CONFIG_DIR}}/CLAUDE.md)"
 
 # ---------------------------------------------------------------------------
@@ -284,7 +284,7 @@ wire-nushell:
 # remove-before-add is what lets this recipe REPOINT an entry that still names the
 # work binary, rather than reporting "already registered" and leaving it stale.
 
-# Make ~/.vibe the hobby Vibe home: hobby-* MCP servers, and the hobby hooks via vibe-adapter
+# Make ~/.vibe the hobby Vibe home: hobby-* MCP servers, the hobby hooks and rules, and trust for the hobby trees
 install-vibe: _root-notice
     @"{{REPO_ROOT}}"/scripts/install-vibe.sh
 
@@ -444,7 +444,7 @@ uninstall:
     set -euo pipefail
     rm -f "{{NU_DIR}}/hwt.nu" "{{NU_DIR}}/hcdev.nu" "{{ZJ_LAYOUTS}}/hobby-dev.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes"
-    rm -f "$HOME/fun_worktrees/CLAUDE.md"
+    rm -f "$HOME/fun_worktrees/AGENTS.md"
     rm -f "{{CONFIG_DIR}}/settings.json" "{{CONFIG_DIR}}/CLAUDE.md"
     rm -f "{{CONFIG_DIR}}"/commands/*.md "{{CONFIG_DIR}}"/hooks/*.sh
     echo "Unlinked. Still present on purpose:"

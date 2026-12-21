@@ -18,7 +18,7 @@ etc.) as MCP tools.
 Because it reuses your Helix config, any language server already working in
 Helix shows up automatically in Claude.
 
-See `CLAUDE.md` in this folder for the full architecture and module breakdown
+See `AGENTS.md` in this folder for the full architecture and module breakdown
 (auto-loaded when working in `mcps/julian-lsp-mcp/`).
 
 ## Installation
@@ -81,5 +81,5 @@ Transparent after installation. Representative prompts:
 - LSP server processes are cached globally per `(workspace, server_name)`; if an
   LSP crashes, the cache entry is evicted on next `is_alive()` check but there's
   no proactive restart.
-- Integration tests must run with `--test-threads=1` — see `CLAUDE.md`.
+- Integration tests must run with `--test-threads=1` — see `AGENTS.md`.
 - `target/` is built locally and `.gitignore`d; don't commit it.

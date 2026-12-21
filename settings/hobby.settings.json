@@ -201,6 +201,13 @@
     "bevy@stuart-plugins": true,
     "efficient-commands@stuart-plugins": true
   },
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
+  },
   "extraKnownMarketplaces": {
     "stuart-plugins": {
       "source": {
