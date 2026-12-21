@@ -375,7 +375,7 @@ fn an_aspect_shows_its_phase_pr_and_expands_to_plan_outcome_and_open_items() {
                 issue: Some("tiff-export".into()),
             },
         ],
-        phase: Some("await-fix".into()),
+        phase: Some("verify".into()),
         todo: vec![
             Todo {
                 text: "plan it".into(),
@@ -394,7 +394,7 @@ fn an_aspect_shows_its_phase_pr_and_expands_to_plan_outcome_and_open_items() {
     let buf = frame(&mut view);
     let (_, y) = find(&buf, "⌕ export", None, 0);
     let line = row(&buf, y);
-    for part in ["· await-fix", "#11 merged", "waiting: red check"] {
+    for part in ["· verify", "#11 merged", "waiting: red check"] {
         assert!(line.contains(part), "{part} missing: {line}");
     }
     assert!(!screen(&buf).contains("outcome:"), "collapsed by default");

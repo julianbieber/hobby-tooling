@@ -354,24 +354,24 @@ mod tests {
     #[test]
     fn groups_and_chips_within_a_group_or() {
         let mut planned = task("a");
-        planned.phase = Some("await-review".into());
+        planned.phase = Some("land".into());
         let f = of(&planned, Some(SessionState::Idle));
         assert!(passes(&f, &Filters::default()));
         assert!(passes(
             &f,
-            &on(&[Chip::Phase(Some("await-review".into())), Chip::Phase(None)])
+            &on(&[Chip::Phase(Some("land".into())), Chip::Phase(None)])
         ));
         assert!(passes(
             &f,
             &on(&[
-                Chip::Phase(Some("await-review".into())),
+                Chip::Phase(Some("land".into())),
                 Chip::Session(SessionChip::Idle)
             ])
         ));
         assert!(!passes(
             &f,
             &on(&[
-                Chip::Phase(Some("await-review".into())),
+                Chip::Phase(Some("land".into())),
                 Chip::Session(SessionChip::Busy)
             ])
         ));
@@ -382,15 +382,15 @@ mod tests {
         let mut a = task("a");
         a.phase = Some("implement".into());
         let mut b = task("b");
-        b.phase = Some("await-fix".into());
+        b.phase = Some("verify".into());
         let items = vec![of(&a, None), of(&b, None), of(&task("c"), None)];
         let filters = on(&[Chip::Phase(Some("gone".into()))]);
         assert_eq!(
             candidates(Group::Phase, &items, &filters),
             vec![
-                Chip::Phase(Some("await-fix".into())),
                 Chip::Phase(Some("gone".into())),
                 Chip::Phase(Some("implement".into())),
+                Chip::Phase(Some("verify".into())),
                 Chip::Phase(None),
             ]
         );

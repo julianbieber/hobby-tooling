@@ -1255,7 +1255,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             aspect.join("build-task.json"),
-            r#"{"phase":"await-fix","waiting_on":"red check",
+            r#"{"phase":"verify","waiting_on":"red check",
                 "todo":[{"text":"plan","status":"done"},{"text":"build","status":"active"}]}"#,
         )
         .unwrap();
@@ -1282,7 +1282,7 @@ mod tests {
             ]
         );
         assert_eq!(read.uncovered_items(), 1);
-        assert_eq!(read.phase.as_deref(), Some("await-fix"));
+        assert_eq!(read.phase.as_deref(), Some("verify"));
         assert_eq!(read.waiting_on.as_deref(), Some("red check"));
         assert_eq!(TodoCount::of(&read.todo), TodoCount { open: 1, done: 1 });
     }
