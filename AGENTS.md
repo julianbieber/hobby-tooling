@@ -33,7 +33,7 @@ dotfiles/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
   leftwm/forest/                      # the leftwm theme, linked as ~/.config/leftwm/themes/current
   claude-md/                          # symlinked into ~/.claude-hobby/, ~/.vibe/ and ~/fun_worktrees/
-bin/{chobby, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
+bin/{chobby, happ, hrun, hx-claude, zj-notes, zj-understanding}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/ and ~/.vibe/skills/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
@@ -322,17 +322,17 @@ first. Started without a terminal it re-runs itself in a fullscreen Alacritty ti
 classed `hdash`; warnings go to `~/.cache/hdash/hdash.log`, never to the screen. With the
 port came what the work version had grown and this one had not: the list rescans by
 itself when the notes or worktree trees move, a fuzzy filter narrows the project sidebar,
-filter chips narrow the list (including by the `/task-build` phase in
+filter chips narrow the list (including by the stage in
 `build-task.json`), and the primary button reads **Focus** when a window already shows the
 task's session — it activates that window, so leftwm switches to its tag — or **Attach**
 when the session runs without one.
 
 A card also carries the session's **live plan**: `todo` and `waiting_on` from the same
 `build-task.json`, which `/task-build` keeps current — a `▸ Todo (3/7)`
-toggle with the active step beside it, `waiting: <line>` in amber while a gate holds, and
+toggle with the active step beside it, `waiting: <line>` in amber while the stage waits on me, and
 the whole list when expanded. It is the hobby half of work's `flow` record: the todos and
 the waiting line came over, the aspects did not as they were, because a second PR here is
-a code aspect (decided at GATE S, or added with `/aspect`) and the card already lists those. One session writes the file, so it
+a code aspect (decided at `split`, or added with `/aspect`) and the card already lists those. One session writes the file, so it
 needs none of work's `wt flow patch` locking.
 
 Cards carry an `idle 12m` / `busy 3m` badge from `hooks/session-state`, which writes one
@@ -359,7 +359,7 @@ the reserved `coordinator` topic are gone
 `## intent`, `## removal-scope`, `## drop-hcoord`). The aspect queue had been
 built on the unattended mode, and that was never what it was for: the intent was
 only to change when the questions are asked and when the implementation starts.
-Every task and every aspect is worked through `/task-build`, FRAME and LAND
+Every task and every aspect is worked through `/task-build`, `frame` and `land`
 included.
 
 What `hcoord` still did for the gated pipeline — waiting for a PR's checks,
@@ -372,29 +372,55 @@ its checks are green (`## self-merge-permission`).
 The coordinator notes dirs that exist stay as done tasks under the topic
 `coordinator`; nothing reads their `tasks.json` any more.
 
-### Two sittings, and a component model only I write
+### Tasks, aspects and stages
 
-`/task-build` takes my attention twice per task (or code aspect): **FRAME**
-before any code, and **LAND** on a draft PR whose CI is already green.
-Implement and verify between them do not stop; a design choice is recorded in
-`decisions` and put to me at LAND. It is the work flow's rewrite, copied whole
+The workflow is built from three blocks (`notes/hobby-tooling/llm_workflow/composable/business-context.md`, `## intent`):
+
+| block | is | record |
+|---|---|---|
+| task | a container: scope, business context, a set of aspects | `task.json`, `issue.md`, `business-context.md` |
+| aspect | one branch with one result | `build-task.json`, its brief, and `aspect.json` when it is a named one |
+| stage | one skill, `stage-<name>`, that states what it reads, writes and where it stops | `phase` in `build-task.json`, and the file it writes |
+
+```
+code      split* ─▶ frame ─▶ plan ─▶ implement ─▶ verify ─▶ land ─▶ close
+research  answer ─▶ close
+```
+
+**All work is an aspect** (`## all-work-is-an-aspect`). A task that was not
+split has one, unnamed: the task's worktree and branch, recorded in the task's
+notes dir (`## single-aspect-home`). `hwt aspect here` says which aspect a
+directory belongs to and where its record is, and `hwt aspect stage` moves it;
+`/task-build` only finds the aspect and loads the skill of its stage. Stages
+hand over through files in the record dir (`interface.md`, the plan,
+`decisions.md`, `evidence.md`, `land.md`), so a stage can be run by itself.
+
+`/task-build` was one skill before, which ran the stages, split the task, drove
+a queue of aspects and held a variant of all of it for a code aspect; a task
+either ran the stages itself or handed them to aspects.
+
+### Two sittings, and a page only I write
+
+My attention is taken twice per code aspect: at **`frame`** before any code,
+and at **`land`** on a draft PR whose CI is already green. `plan`, `implement`
+and `verify` between them do not stop; a design choice is recorded in
+`decisions.md` and put to me at `land`
 (`notes/hobby-tooling/llm_workflow/understanding/business-context.md`,
 `## copy-work-approach`, `## rewrite-scope`).
 
-FRAME opens with my **component model**: `notes/<project>/models/<component>.md`
-in the notes repo, a concept rather than a directory, describing the default
-branch only. It is a page of prose, with links to the structs that matter and to
-the neighbouring models. I ask about the parts I am least sure of and bring the
-page up to date, then adjust a copy of it in the task's notes dir to what will be
-true after the change; LAND compares that copy with the code, and on merge it
-becomes the model. It was a list of `now: ? · after: ?` lines first, which read
-as a quiz and were hard to write
-(`notes/hobby-tooling/llm_workflow/understanding_document/business-context.md`).
-The models live in the
-notes because a repo I do not own cannot hold them, and because a task branch
-still open must not change what main is said to do (`## storage-constraints`).
-`notes/<project>/models/` holds no `task.json`, so `hwt` and `hdash` never list
-it as a topic.
+`frame` ends with **my page**: `understanding.md` in the aspect's record dir,
+with the headings `Now` and `Afterwards` — how the part this task touches works
+today, and what will be true once it is done (`notes/hobby-tooling/llm_workflow/composable/business-context.md`,
+`## model-from-the-task`, `## understanding-one-page`, `## predict-in-frame`).
+Every sentence is mine; I may dictate it, and what I say is written down as
+said. `land` compares `Afterwards` with the code. `Alt i` opens the page of the
+focused tab's aspect (`bin/zj-understanding`).
+
+It replaces the component models: one page per concept under
+`notes/<project>/models/`, synced against the default branch at the start of a
+task and folded back after the merge. Reading up on a whole component is what
+`hmap` is for. The models that exist stay as notes; `notes/<project>/models/`
+holds no `task.json`, so `hwt` and `hdash` never list it as a topic.
 
 ## An aspect is a part of a task, worked in a tab; a task is work for later
 
@@ -438,28 +464,27 @@ successor.
 is a fresh `chobby "/task-pickup"`, whatever the aspect's state.
 `/task-pickup` is the one place that says how a session picks up its work from
 the notes (`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
-`## session-pickup-shape`): in an aspect worktree it runs `/task-aspect` while
+`## session-pickup-shape`): in an aspect worktree it runs `/task-build` while
 the aspect is unfinished and prints its outcome once it is finished; in a task
 worktree, where it is typed rather than launched (`## session-pickup-task-tab`),
 it runs `/task-build` while a build is in flight and `journal-resume`
 otherwise. No tab resumes a conversation: a session starts fresh in its
-directory (`## session-pickup-done-when-reading`). `/task-aspect` reads the kind: a
-research aspect is answered into `findings.md`; a code aspect runs the full
-`/task-build` pipeline in its worktree (`## code-aspect-pipeline`), with its
-state file, plan and journal in the aspect's notes dir, the task's
-`business-context.md`, `is_aspect` skipping the split, and the PR against the
-base.
+directory (`## session-pickup-done-when-reading`). The aspect's kind names its
+stages: a research aspect is answered into `findings.md`; a code aspect runs
+`frame` to `close` in its worktree (`## code-aspect-pipeline`), with its record
+in the aspect's notes dir, the task's `business-context.md`, and the PR against
+the base.
 
-**Code aspects worked now ask first, then implement in turn.** Decided in
-`notes/hobby-tooling/llm_workflow/drop_auto_mode/business-context.md`: every
-tab opens at once — from GATE S, or `/task-build queue` over aspects added one
-by one — runs FRAME and writes its plan, then waits in
-`await-turn` (`## questions-first`). The task's session waits for the running
-aspect's `aspect.json` to reach `done`, sets the next one `running` in
-`queue.json` and mails its session a `turn` (`## queue-driver`); that aspect rebases
-onto its base, replans from the recorded answers as if given now when the base
-moved, prints what changed against its first plan (`## stale-plan`), and runs
-the rest of `/task-build`. Research aspects still start in parallel tabs.
+**Code aspects worked now ask first, then implement in order.** Every tab opens
+at once and runs `frame`
+(`notes/hobby-tooling/llm_workflow/drop_auto_mode/business-context.md`,
+`## questions-first`). An aspect names the aspects it comes after in
+`aspect.json` (`hwt aspect new --after`), and its own `plan` stage waits for
+them with `hmail when`, rebases onto its base, and writes the plan on a base
+that holds them. A queue in the task's session did this first — `queue.json`, a
+`turn` mail, and a plan redone when the base had moved — and was dropped as a
+third state machine beside the aspect's and the stage's (`notes/hobby-tooling/llm_workflow/composable/business-context.md`,
+`## queue-driver-open`). Research aspects start in parallel tabs.
 
 **An aspect is not a task**: no `task.json`, so `scan_tasks` and `known-tasks`
 never enumerate it and it has no card. It is listed on its task's card with
@@ -472,9 +497,9 @@ dozen consumers read the third component under `~/fun_worktrees` as the task —
 dir would have been an orphan, a sync target, and a phantom notes dir on the
 first PR. Under a separate root each of them says "not a task" unchanged, and
 aspect awareness is added only where it is wanted: `hresearch` resolves an
-aspect worktree to the aspect's notes dir. `@` is in the branch name only;
-`<task>/<name>` cannot coexist with a branch `<task>`. `track-pr` therefore
-does not record an aspect's PR; `/task-build` writes it into `aspect.json`.
+aspect worktree to the aspect's notes dir, and `track-pr` records a PR opened
+in one into that aspect's `aspect.json`. `@` is in the branch name only;
+`<task>/<name>` cannot coexist with a branch `<task>`.
 
 **A tab, not a session.** `hcdev tab <name>` opens a started aspect with
 `zellij --session <task's> action new-tab`, or switches to it; with the
@@ -516,7 +541,7 @@ listing merged work as open, and the parent answered "is this done?" from what i
 saw when it started the aspects.
 
 **No aspect writes the task's notes** (`## who-writes-parent`,
-`## parent-issue-body`). `aspect.json` is the static place: `/task-aspect finish`
+`## parent-issue-body`). `aspect.json` is the static place: the `close` stage
 adds `outcome` and `open_items` beside `state`. `hwt aspect list` reads them, and
 asks `gh` for the live state of a PR still at `pr`. An open item a task of its own
 covers carries that task in `issue`, which makes it done from this task's view
@@ -524,23 +549,23 @@ covers carries that task in `issue`, which makes it done from this task's view
 
 **The child messages the parent, and the parent closes itself**
 (`## who-writes-parent`, `## parent-done`). The message says only to read the
-record, and goes to `main`, the mail name of the task's own session. A handed-off
+record, and goes to `main`, the mail name of the task's own session. A split
 parent then runs `hwt done`, whose refusal means an aspect is still unfinished. No
 parent running loses nothing: the record is on disk, and the task-context hook points any later
 session of that task at `hwt aspect list`, including after a compaction.
 
 **A respawn is what notices a merge nobody watched** (`## merge-without-session`).
-An unfinished aspect's tab starts `/task-aspect` through `/task-pickup`, and
-`/task-aspect` reads a `pr`'s state once: merged goes to `/task-build journal`.
+An unfinished aspect's tab starts `/task-build` through `/task-pickup`, which
+reads a `pr`'s state once: merged goes to the `close` stage.
 
 **A follow-up waits on a PR through its block** (`## waits-on-meaning`):
 `blocked: {pr, pr_state}`, set with `hwt block --pr`. A merged PR is `ready`, the
 same as a passed date, so the card floats up and stops reading as waiting; a closed
 one holds, because nothing will land. `hdash` asks `gh` every five minutes and
 `hwt blocked` once per run, and neither asks about a `MERGED` or `CLOSED` state,
-which cannot change. A follow-up filed at GATE S has no PR yet, so its block starts
-as a `--reason` and it is named in the aspect's `blocks`; the aspect's `pr` phase
-turns that into `--pr`.
+which cannot change. A follow-up filed at `split` has no PR yet, so its block starts
+as a `--reason` and it is named in the aspect's `blocks`; the `track-pr` hook
+turns that into `--pr` when the aspect's PR opens.
 
 ## Two session modes, chosen each time a session starts
 
@@ -662,7 +687,7 @@ end of a turn, where it blocks the stop.
   (`## interface-vibe-skills-install`). It returns at once, retries every 30 s, and mails the
   session that started it; if that session cannot be woken just then, it keeps trying. The
   waiting process lives in the worktree, so `hcdev close` ends it.
-- **Mail is gone after a reboot.** `aspect.json` and `queue.json` stay the record; a mail only
+- **Mail is gone after a reboot.** `aspect.json` stays the record; a mail only
   says to read them.
 
 ## Opening a session from a dashboard: two things that kill the terminal
@@ -1043,7 +1068,7 @@ public element's comment when it tells the caller something the names and types
 do not. Nothing else** — no body comment, no comment on a private element or a
 test. Every comment has to read correctly to someone who never saw the
 conversation or the diff. `/comment-pass` enforces it, over a branch diff or a
-path, in the `verify` phase of `/task-build`.
+path, in the `verify` stage of `/task-build`.
 
 **What I want a comment for** is recorded in
 `notes/hobby-tooling/skills/review_too_strict/business-context.md`
@@ -1239,17 +1264,15 @@ edit; an accepted entry becomes an issue through `/issue-create`, one at a
 time, because the topic, the task name and the body are per-issue decisions and a batch
 would make both of them mine to fix afterwards rather than mine to make.
 
-`/task-build` applies them too, in its `assess-split` phase — the one-time
-question of whether this task is really one task, asked before any planning and
-ending at a hard gate. A piece it cuts off is an **aspect** of this task — a
-separate branch and PR, worked in a tab now or later — or a **task** for later,
-filed with `/issue-create`; everything below that floor is one pass of the
-pipeline on one branch. Commits never move between branches, so a branch that
-already holds work is not split at the gate, and work found later is added
-with `/aspect`. A code aspect runs the same pipeline with `is_aspect` set,
-which skips the split, so depth is bounded at one by the path rather than by
-asking the model to remember. Most tasks
-are one task, and the phase is expected to say so in a line.
+The `split` stage applies them too — the one-time question of whether a task
+is one piece of work, asked before any framing and ending at a stop. A piece it
+cuts off is an **aspect** of this task — a separate branch and PR, worked in a
+tab now or later — or a **task** for later, filed with `/issue-create`.
+Commits never move between branches, so a branch that already holds work is not
+split, and work found later is added with `/aspect`. Only a task's unnamed
+aspect has the stage, so depth is bounded at one by the path rather than by
+asking the model to remember. Most tasks are one piece, and the stage is
+expected to say so in a line.
 
 ## Installing
 

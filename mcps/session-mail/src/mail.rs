@@ -63,8 +63,6 @@ pub enum Kind {
     Question,
     /// An answer to an earlier question.
     Answer,
-    /// It is the recipient's turn in the aspect queue.
-    Turn,
     /// Information the recipient may need; no reply expected.
     Fyi,
 }
@@ -75,7 +73,6 @@ impl Kind {
             Self::Done => "done",
             Self::Question => "question",
             Self::Answer => "answer",
-            Self::Turn => "turn",
             Self::Fyi => "fyi",
         }
     }

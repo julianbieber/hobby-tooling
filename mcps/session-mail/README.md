@@ -16,7 +16,7 @@ Two sessions in one worktree share a name, and the first to read a message has i
 
 ## Tools
 
-- `mail_send(to, kind, body, refs?)` — `kind` is `done`, `question`, `answer`, `turn` or `fyi`.
+- `mail_send(to, kind, body, refs?)` — `kind` is `done`, `question`, `answer` or `fyi`.
   Returns what became of the message for each recipient:
 
   | | |

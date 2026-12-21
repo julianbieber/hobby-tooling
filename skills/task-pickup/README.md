@@ -5,7 +5,7 @@
 | Type         | skill                                                      |
 | Install path | `~/.claude-hobby/commands/task-pickup.md` → `/task-pickup` |
 | Owner        | @julianbieber                                              |
-| Dependencies | `/task-aspect`, `/task-build`, `journal-resume`            |
+| Dependencies | `/task-build`, `journal-resume`                            |
 | Status       | experimental                                               |
 
 ## Description
@@ -17,7 +17,7 @@ the notes:
 
 | where | state | runs |
 | --- | --- | --- |
-| aspect worktree | `open`, `active`, `pr` | `/task-aspect` |
+| aspect worktree | `open`, `active`, `pr` | `/task-build` |
 | aspect worktree | `reported`, `done`, `closed` | prints the outcome, stays idle |
 | task worktree | `build-task.json` with a phase not `done` | `/task-build` |
 | task worktree | otherwise | `journal-resume` |

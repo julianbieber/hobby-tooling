@@ -32,6 +32,5 @@ decays:
 
 ## Relationship to `/task-build`
 
-`task-build` runs the check as its `standards` phase, between `comments` and
-`review`. This skill is the same work invoked by hand — on a repo you are not
+The `verify` stage (`/stage-verify`) runs the check after `/comment-pass`. This skill is the same work invoked by hand — on a repo you are not
 running a task against, or when a number is surprising and you want it explained.

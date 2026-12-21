@@ -1,7 +1,7 @@
 ---
 name: aspect
 description: Add an aspect to the current task — a piece of the task's own work, research or code, with a self-contained brief — and start it now as a tab of this task's session, or keep it on the task to start later before the task is done
-argument-hint: '<the work, in one sentence> [--later] [--code|--research] [--base <branch>]'
+argument-hint: '<the work, in one sentence> [--later] [--code|--research] [--base <branch>] [--after <aspect>,...]'
 allowed-tools: AskUserQuestion, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(test:*), Bash(nu -c:*), Bash(git status:*), Bash(git log:*), Read, Write, Edit
 ---
 
@@ -36,7 +36,10 @@ task of its own: `/issue-create`, not this.
      answer is a file is research, a change to the code is code;
    - timing: `--later`, or my saying it is for later, means do not start it;
    - base: `--base <branch>`, else the default branch. The aspect is cut from
-     its base when started and its PR targets it.
+     its base when started and its PR targets it;
+   - order: `--after <aspect>,...`, or my saying it comes after another
+     aspect of this task. A code aspect frames as soon as it is started, and
+     implements only once the aspects it comes after are finished.
 
    Whatever none of those settles, ask in one question call.
 
@@ -46,7 +49,7 @@ task of its own: `/issue-create`, not this.
 5. **Add it** — notes dir, `aspect.json`, nothing checked out:
 
    ```
-   nu -c "use ~/.config/nushell/hwt.nu *; hwt aspect new <name> --kind <kind> --goal '<one line>' [--base <branch>] --task TASK --project PROJECT"
+   nu -c "use ~/.config/nushell/hwt.nu *; hwt aspect new <name> --kind <kind> --goal '<one line>' [--base <branch>] [--after <aspect>,...] --task TASK --project PROJECT"
    ```
 
 6. **Write the brief** — overwrite `aspects/<name>/brief.md`. The tab's session
