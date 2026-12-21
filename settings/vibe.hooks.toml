@@ -91,3 +91,23 @@ name = "session-state-end"
 type = "session_end"
 command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-state'
 timeout = 5.0
+
+[[hooks]]
+name = "session-mail-start"
+type = "session_start"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-mail'
+timeout = 15.0
+
+[[hooks]]
+name = "session-mail-prompt"
+type = "pre_agent"
+match = "main"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-mail'
+timeout = 15.0
+
+[[hooks]]
+name = "session-mail-stop"
+type = "post_agent"
+match = "main"
+command = '$HOME/.claude-hobby/hooks/vibe-adapter.sh session-mail'
+timeout = 15.0
