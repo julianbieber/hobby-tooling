@@ -90,9 +90,9 @@ mod tests {
             let out = Outgoing {
                 from: "main".into(),
                 to: "ui".into(),
-                kind: Kind::Turn,
-                refs: vec!["queue.json".into()],
-                body: "your turn".into(),
+                kind: Kind::Done,
+                refs: vec!["aspect.json".into()],
+                body: "api finished".into(),
             };
             self.mailbox.send(&id, &["ui".into()], out).unwrap();
         }
@@ -127,7 +127,7 @@ mod tests {
         let out = f.fire("Stop", UI, None).unwrap();
         assert_eq!(out["decision"], "block");
         let reason = out["reason"].as_str().unwrap();
-        assert!(reason.contains("your turn") && reason.contains("queue.json"));
+        assert!(reason.contains("api finished") && reason.contains("aspect.json"));
         assert!(f.fire("Stop", UI, None).is_none());
     }
 
@@ -139,7 +139,7 @@ mod tests {
         let text = out["hookSpecificOutput"]["additionalContext"]
             .as_str()
             .unwrap();
-        assert!(text.contains("is `ui`") && text.contains("your turn"));
+        assert!(text.contains("is `ui`") && text.contains("api finished"));
     }
 
     #[test]

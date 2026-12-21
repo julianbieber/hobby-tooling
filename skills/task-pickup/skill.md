@@ -24,7 +24,7 @@ Notes base: `~/fun_repos/hobby-mimisbrunnr/notes`.
   its `outcome`, every `open_items` entry with no `issue`, and the full path of
   `findings.md` when there is one, then stop. A follow-up question from me in
   this session continues the aspect: update `findings.md` and keep the state.
-- anything else, or no `aspect.json` state → load `task-aspect`.
+- anything else, or no `aspect.json` state → load `task-build`.
 
 ## A task worktree
 

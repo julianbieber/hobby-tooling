@@ -110,7 +110,7 @@ names.
 | `hobby-mml-lsp` | HMML language server, routed to `.hmml` review deltas by file type |
 | 4 vendored LSPs | `claude-lsp`, `claude-skills-lsp`, `treesitter-class-lsp`, `path-lsp` — buildable without the work checkout |
 | `hmail` | Mail between the sessions of a task, and a mail to yourself once a command succeeds |
-| 18 skills | For Claude and Vibe: task loop (journal, resume, aspect, triage, reflect), HMML delta extract, comment review, PR + task-build, issues in the notes |
+| 25 skills | For Claude and Vibe: task loop (journal, resume, aspect, triage, reflect), HMML delta extract, comment review, PR + task-build, issues in the notes |
 
 ## Account Separation
 

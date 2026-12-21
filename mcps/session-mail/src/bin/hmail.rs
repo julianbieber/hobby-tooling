@@ -33,7 +33,7 @@ enum Cmd {
     Send {
         /// An aspect's name, `main`, or `*` for every other session
         to: String,
-        /// done, question, answer, turn or fyi
+        /// done, question, answer or fyi
         #[arg(long, value_parser = kind)]
         kind: Kind,
         #[arg(long)]
