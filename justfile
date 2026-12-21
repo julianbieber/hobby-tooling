@@ -247,6 +247,7 @@ install-shell: _root-notice
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/notes-task.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/hlib.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-notes" "{{BIN_DIR}}/zj-notes"
+    @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-understanding" "{{BIN_DIR}}/zj-understanding"
 
 # The leftwm theme, as the one leftwm starts; takes effect at the next login or leftwm reload
 install-theme: _root-notice
@@ -443,7 +444,7 @@ uninstall:
     #!/usr/bin/env bash
     set -euo pipefail
     rm -f "{{NU_DIR}}/hwt.nu" "{{NU_DIR}}/hcdev.nu" "{{ZJ_LAYOUTS}}/hobby-dev.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
-    rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes"
+    rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes" "{{BIN_DIR}}/zj-understanding"
     rm -f "$HOME/fun_worktrees/AGENTS.md"
     rm -f "{{CONFIG_DIR}}/settings.json" "{{CONFIG_DIR}}/CLAUDE.md"
     rm -f "{{CONFIG_DIR}}"/commands/*.md "{{CONFIG_DIR}}"/hooks/*.sh
