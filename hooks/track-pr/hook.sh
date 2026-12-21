@@ -33,6 +33,7 @@ OUT=$(echo "$INPUT" | jaq -r '.tool_output.stdout // .tool_response.stdout // .t
 # Extract the PR URL `gh pr create` prints.
 URL=$(echo "$OUT" | grep -Eo 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -n1 || true)
 [ -n "$URL" ] || exit 0
+TITLE=$(gh pr view "$URL" --json title -q '.title' 2>/dev/null) || exit 0
 
 CWD=$(echo "$INPUT" | jaq -r '.cwd // empty')
 NOTES_BASE="$HOME/fun_repos/hobby-mimisbrunnr/notes"
@@ -82,7 +83,6 @@ TASK=${REST%%/*}
 # owner/repo is the base repo in the URL itself (more reliable than gh fields).
 REPO=$(echo "$URL" | sed -nE 's#https://github\.com/([^/]+/[^/]+)/pull/[0-9]+#\1#p')
 OPENED=$(date '+%Y-%m-%d')
-TITLE=$(gh pr view "$URL" --json title -q '.title' 2>/dev/null || true)
 
 NOTES_DIR="$NOTES_BASE/$PROJECT/$TOPIC/$TASK"
 PRS="$NOTES_DIR/prs.json"

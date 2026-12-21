@@ -163,6 +163,10 @@ rm -f "$TASK_NOTES/prs.json"
 track_pr "$HOME/fun_worktrees/p/t/parent"
 check "a PR opened in a task worktree is recorded in prs.json" "$(jaq -r '.[0].url' "$TASK_NOTES/prs.json")" https://github.com/o/r/pull/9
 rm -f "$TASK_NOTES/prs.json"
+mv "$SANDBOX/gh-state" "$SANDBOX/gh-state.off"
+track_pr "$HOME/fun_worktrees/p/t/parent"
+check "a PR URL gh cannot resolve is not recorded" "$(test -e "$TASK_NOTES/prs.json" && echo recorded || echo skipped)" skipped
+mv "$SANDBOX/gh-state.off" "$SANDBOX/gh-state"
 hwt 'hwt unblock --task follow --project other' >/dev/null
 
 hook_out() { printf '{"cwd":"%s"}' "$HOME/fun_worktrees/p/t/parent" | "$REPO/hooks/task-context/hook.sh"; }
