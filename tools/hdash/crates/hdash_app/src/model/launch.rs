@@ -73,7 +73,8 @@ fn script(script: &str, mode: Mode, agent: Agent) -> String {
 const HCDEV_SCRIPT: &str =
     "hcdev wt $env.HDASH_TASK --project $env.HDASH_PROJECT --topic $env.HDASH_TOPIC";
 
-const RESTORE_SCRIPT: &str = "hwt restore $env.HDASH_TASK --no-cd | ignore; \
+const RESTORE_SCRIPT: &str = "hwt restore $env.HDASH_TASK --project $env.HDASH_PROJECT \
+     --topic $env.HDASH_TOPIC --no-cd | ignore; \
      hcdev wt $env.HDASH_TASK --project $env.HDASH_PROJECT --topic $env.HDASH_TOPIC";
 
 const TAB_SCRIPT: &str = "hwt aspect start $env.HDASH_TAB --no-tab --task $env.HDASH_TASK \
@@ -200,9 +201,10 @@ mod tests {
             assert!(!script.contains('\''), "no literal in {script}");
             assert!(script.contains("$env.HDASH_TASK"));
         }
-        assert!(
-            RESTORE_SCRIPT.starts_with("hwt restore $env.HDASH_TASK --no-cd | ignore; hcdev wt")
-        );
+        assert!(RESTORE_SCRIPT.starts_with(
+            "hwt restore $env.HDASH_TASK --project $env.HDASH_PROJECT \
+             --topic $env.HDASH_TOPIC --no-cd | ignore; hcdev wt"
+        ));
         assert_eq!(
             spec.env(),
             [
