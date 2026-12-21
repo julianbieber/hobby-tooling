@@ -1,4 +1,5 @@
 ---
+name: hmml-extract
 description: Read a branch's diff back as one concise .hmml review delta — the touched units' behaviour walks (systems with their schedule, observers with their event) with every changed step marked +/-/~ and linked to the diff, the data (with ECS roles) and public signatures it touches, and its tests in summary — for reading before merge
 argument-hint: '[--against <ref>] [<checkout>]'
 allowed-tools: Read, Grep, Glob, Write, Bash(ls:*), Bash(pwd:*), Bash(rg:*), Bash(wc:*), Bash(sed -n:*), Bash(rm -f:*), Bash(hobby-mml-parser:*), Bash(git -C * rev-parse:*), Bash(git rev-parse:*), Bash(git -C * diff:*), Bash(git -C * show:*), Bash(git -C * log:*), Bash(git -C * merge-base:*), Bash(git -C * branch:*), Bash(git -C * grep:*), Bash(git -C * remote:*), Bash(git -C * status:*), Bash(git -C * ls-files:*), Bash(gh pr view:*), mcp__tree-extract__list_modules, mcp__tree-extract__get_neighbors, mcp__tree-extract__call_path, mcp__tree-extract__impact_of, mcp__tree-extract__get_symbol, mcp__tree-extract__search_symbols, mcp__lsp-mcp__document_symbol, mcp__lsp-mcp__find_references, mcp__lsp-mcp__goto_definition, mcp__lsp-mcp__hover
@@ -49,7 +50,7 @@ a caller sees, and report the rest.
       `~/fun_repos/<repo>`.
     - **`head`**: `worktree` when `git -C <checkout> status --porcelain` lists
       anything — the change, or part of it, is not committed yet, which is how
-      `/task:build` calls this skill. Otherwise
+      `/task-build` calls this skill. Otherwise
       `git -C <checkout> rev-parse --short=10 HEAD`.
     - **`branch`**: the checked-out branch.
     - **`base`**: `--against <ref>` resolved to a commit, else

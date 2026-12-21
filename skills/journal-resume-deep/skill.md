@@ -1,4 +1,5 @@
 ---
+name: journal-resume-deep
 description: Deep context resume — loads journal, git history, and known issues
 allowed-tools: Bash(git log:*), Bash(git branch:*), Bash(git -C:*), Bash(ls:*), Bash(pwd:*), Read
 ---

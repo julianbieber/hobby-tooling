@@ -129,7 +129,7 @@ pub struct AspectRef {
     /// What the aspect left unresolved, in the order it recorded them.
     pub open_items: Vec<OpenItem>,
     /// The `phase` in the aspect's own `build-task.json`, for an aspect worked through
-    /// `/task:build`.
+    /// `/task-build`.
     pub phase: Option<String>,
     /// The live plan in the same file.
     pub todo: Vec<Todo>,
@@ -324,7 +324,7 @@ pub struct Task {
     pub aspects: Vec<AspectRef>,
     /// Notes directory/file last-modified time, if any.
     pub last_active: Option<SystemTime>,
-    /// The `phase` recorded in the task's `build-task.json` by `/task:build`, if there is one.
+    /// The `phase` recorded in the task's `build-task.json` by `/task-build`, if there is one.
     pub phase: Option<String>,
     /// The session's live plan, `todo` in the same `build-task.json`, in the order it was written.
     /// Empty when the file has none.
@@ -719,12 +719,12 @@ fn build_task(roots: &Roots, id: TaskId, done: bool, block: Option<Block>) -> Ta
     }
 }
 
-/// Path to a task's `build-task.json` in the notes tree, the `/task:build` state.
+/// Path to a task's `build-task.json` in the notes tree, the `/task-build` state.
 pub fn build_state_path(roots: &Roots, id: &TaskId) -> PathBuf {
     roots.notes.join(id.rel()).join("build-task.json")
 }
 
-/// One step of a session's live plan, as `/task:build` records it.
+/// One step of a session's live plan, as `/task-build` records it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
     pub text: String,

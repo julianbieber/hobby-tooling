@@ -1,4 +1,5 @@
 ---
+name: issue-create
 description: Gather the facts an issue needs, resolve its project, topic and task name, and write it to the task's notes directory as issue.md for me to edit
 allowed-tools: Bash(git branch:*), Bash(git remote:*), Bash(git rev-parse:*), Bash(pwd:*), Bash(ls:*), Bash(mkdir:*), Bash(date:*), Bash(nu -c:*), Read, Write, Edit
 ---

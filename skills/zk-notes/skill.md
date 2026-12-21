@@ -1,4 +1,5 @@
 ---
+name: zk-notes
 description: Reference for searching notes with zk CLI in ~/fun_repos/hobby-mimisbrunnr/notes
 allowed-tools: Bash(zk:*)
 ---

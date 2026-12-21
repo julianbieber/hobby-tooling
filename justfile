@@ -207,19 +207,19 @@ install-hooks: _root-notice
 # command pointing at nothing. `-xtype l` matches exactly the dangling links, so
 # live commands are never touched.
 
-# Skills as slash commands in the hobby config dir
+# Skills as slash commands in the hobby config dir, and as Vibe's only skills when Vibe is installed
 install-skills: _root-notice
     @mkdir -p "{{CONFIG_DIR}}/commands"
     @find "{{CONFIG_DIR}}/commands" -mindepth 1 -maxdepth 2 -xtype l -print -delete \
         | sed 's|^{{CONFIG_DIR}}/commands/||; s|\.md$||; s|/|:|g; s|^|  pruned stale skill: /|'
     @find "{{CONFIG_DIR}}/commands" -mindepth 1 -maxdepth 1 -type d -empty -delete
-    @for d in "{{REPO_ROOT}}"/skills/*/ "{{REPO_ROOT}}"/skills/*/*/; do \
+    @for d in "{{REPO_ROOT}}"/skills/*/; do \
         [ -f "$d/skill.md" ] || continue; \
-        rel=${d%/}; rel=${rel##*/skills/}; \
-        mkdir -p "$(dirname "{{CONFIG_DIR}}/commands/$rel.md")"; \
-        ln -sf "$d/skill.md" "{{CONFIG_DIR}}/commands/$rel.md"; \
-        echo "  skill: /$(printf '%s' "$rel" | tr / :)"; \
+        n=$(basename "$d"); \
+        ln -sf "${d%/}/skill.md" "{{CONFIG_DIR}}/commands/$n.md"; \
+        echo "  skill: /$n"; \
     done
+    @if command -v vibe >/dev/null 2>&1; then "{{REPO_ROOT}}"/scripts/link-vibe-skills.sh; fi
 
 # CLAUDE.md for the worktree tree
 install-claude-md: _root-notice
@@ -292,7 +292,7 @@ install-vibe: _root-notice
 install-mcps:
     #!/usr/bin/env bash
     set -euo pipefail
-    for d in just-mcp lsp-mcp tree-extract; do
+    for d in just-mcp lsp-mcp tree-extract session-mail; do
         echo "  building $d"
         cargo install --path "{{REPO_ROOT}}/mcps/$d" --locked
     done
@@ -310,6 +310,7 @@ install-mcps:
     add lsp-mcp      hobby-lsp-mcp
     add tree-extract hobby-tree-extract-mcp
     add just-mcp     hobby-just-mcp
+    add session-mail hobby-session-mail-mcp
     echo ""
     CLAUDE_CONFIG_DIR="{{CONFIG_DIR}}" claude mcp list
 
@@ -423,6 +424,7 @@ test:
     cd mcps/just-mcp && cargo test --locked
     cd mcps/lsp-mcp && cargo test --locked
     cd mcps/tree-extract && cargo test --locked
+    cd mcps/session-mail && cargo test --locked
     cd tools/hdash && cargo test --workspace --locked
     cd tools/hatlas && cargo test --locked
     cd tools/hlib && cargo test --locked

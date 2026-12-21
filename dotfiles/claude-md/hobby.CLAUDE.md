@@ -111,7 +111,7 @@ about them.
 filter — it deletes what the rule disallows and rewrites what is pitched at the
 wrong level — and writes only the module headers that are missing and the
 public-element comments that carry something the signature does not. It runs in
-the `verify` phase of `/task:build`.
+the `verify` phase of `/task-build`.
 
 ## Commit messages
 
@@ -131,7 +131,7 @@ already in the commit. No file lists.
 3. a fact you verified in the code, the diff, or test output.
 
 The first two have a written form: `business-context.md` in the task's notes
-directory, which `/task:build` fills from my own words before the change is
+directory, which `/task-build` fills from my own words before the change is
 designed. A passage there counts as having been given the justification, and a
 resumed session that has lost the conversation can still read it. Nothing else
 does — not the issue, not an earlier journal entry, not your own summary of what

@@ -37,9 +37,9 @@ while IFS= read -r src; do
     rel=${src%/skill.md}; rel=${rel##*/skills/}
     link="$CFG/commands/$rel.md"
     if [ ! -h "$link" ] || [ "$(readlink -f "$link")" != "$(readlink -f "$src")" ]; then
-        unlinked_sk+=("/${rel//\//:}")
+        unlinked_sk+=("/$rel")
     fi
-done < <(find "$HERE/../skills" -mindepth 2 -maxdepth 3 -name skill.md 2>/dev/null)
+done < <(find "$HERE/../skills" -mindepth 2 -maxdepth 2 -name skill.md 2>/dev/null)
 if [ "${#unlinked_sk[@]}" -eq 0 ]; then
     ok "$want_sk skills linked"
 else
@@ -187,6 +187,7 @@ echo ""
 echo "MCP servers"
 n_mcp=$(CLAUDE_CONFIG_DIR="$CFG" claude mcp list 2>/dev/null | grep -c 'Connected' || true)
 [ "${n_mcp:-0}" -gt 0 ] && ok "$n_mcp connected" || warn "none connected" "just install-mcps"
+if command -v hmail >/dev/null 2>&1; then ok "hmail on PATH (session mail)"; else bad "hmail not on PATH (task-build waits and messages through it)" "just install-mcps"; fi
 
 echo ""
 echo "Vibe"
@@ -200,8 +201,22 @@ else
     else
         bad "$VIBE_DIR/hooks.toml is not this repo's" "just install-vibe"
     fi
-    n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
-    [ "${n_vmcp:-0}" -eq 3 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/3 hobby MCP servers in config.toml" "just install-vibe"
+    n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract|session-mail)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
+    [ "${n_vmcp:-0}" -eq 4 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/4 hobby MCP servers in config.toml" "just install-mcps install-vibe"
+    vsk_missing=() vsk_foreign=()
+    for src in "$HERE"/../skills/*/skill.md; do
+        n=$(basename "$(dirname "$src")")
+        [ "$(readlink -f "$VIBE_DIR/skills/$n/SKILL.md")" = "$(readlink -f "$src")" ] || vsk_missing+=("$n")
+    done
+    for d in "$VIBE_DIR"/skills/*; do
+        [ -e "$d" ] || [ -h "$d" ] || continue
+        [ -f "$HERE/../skills/$(basename "$d")/skill.md" ] || vsk_foreign+=("$(basename "$d")")
+    done
+    if [ "${#vsk_missing[@]}" -eq 0 ] && [ "${#vsk_foreign[@]}" -eq 0 ]; then
+        ok "skills are this repo's, and only those"
+    else
+        bad "skills: not linked: ${vsk_missing[*]:-none}; not ours: ${vsk_foreign[*]:-none}" "just install-skills"
+    fi
 fi
 
 echo ""

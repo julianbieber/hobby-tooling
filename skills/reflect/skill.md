@@ -1,4 +1,5 @@
 ---
+name: reflect
 description: Review AI task journals for recurring issues and workflow improvements
 allowed-tools: Bash(ls:*), Bash(find:*), Bash(wc:*), Bash(pwd:*), Bash(mkdir:*), Bash(rm:*), Bash(cd:*), Read, Write, Edit, Glob, Grep, Agent
 ---

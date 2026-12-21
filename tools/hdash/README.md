@@ -124,7 +124,7 @@ field has text. The query is transient.
 
 A **chip bar** under the header narrows the list: **State** (ready, blocked, not blocked, not
 started, removed), **PR** (awaiting review), **Repos** (dirty), **Phase** (every
-`/task:build` phase some task's `build-task.json` records, plus no phase),
+`/task-build` phase some task's `build-task.json` records, plus no phase),
 **Active** (today, 7 days, older) and **Session** (busy, idle, no session). Chips in one group
 are alternatives; groups combine with AND. Each chip shows how many items the list would have
 with it on; a chip that would match nothing is hidden unless it is on, and **clear** turns
@@ -135,7 +135,7 @@ them all off. Chips live in memory.
 A task whose `build-task.json` carries a `todo` list or a `waiting_on` line gets one more
 card line: **`▸ Todo (3/7)`** with the active step beside it, and **`waiting: <line>`** in
 amber while a gate holds. Clicking the toggle (or focusing it and pressing `Enter`) expands
-the whole list — `✓` done, `▶` active, `○` pending, `✗` dropped. `/task:build`
+the whole list — `✓` done, `▶` active, `○` pending, `✗` dropped. `/task-build`
 writes both fields; a dropped item counts as done. It is the hobby half of the
 work `wt-overview`'s flow line, without work's flow aspects: a second PR here is a code
 aspect, which the card already lists.

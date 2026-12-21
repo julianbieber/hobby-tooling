@@ -1,4 +1,5 @@
 ---
+name: comment-pass
 description: Enforce the comment rule over a diff or a path — delete comments the rule disallows, rewrite the ones pitched at the wrong level, and write the missing module headers and the public comments that say more than the signature
 argument-hint: '[<base> | <path>…] [--report-only]'
 allowed-tools: Bash(python3 */comment-candidates.py:*), Bash(git diff:*), Bash(git log:*), Bash(git -C:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(pwd:*), Bash(ls:*), Read, Grep, Glob, Edit

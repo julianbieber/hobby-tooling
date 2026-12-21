@@ -56,7 +56,7 @@ parser committed.
 `$CLAUDE_CONFIG_DIR` before `~/.claude`, so the one binary indexes the hobby skills
 in a hobby session and the work ones otherwise.
 
-**The MCP servers** don't. `just-mcp`, `lsp-mcp` and `tree-extract` are vendored into
+**The MCP servers** don't. `just-mcp`, `lsp-mcp`, `tree-extract` and `session-mail` are in
 `mcps/`, so `just install-mcps` builds and registers them rather than skipping the
 missing binaries by name. The work-only servers (db, jira, experts) are deliberately
 absent — see `CLAUDE.md` for why each one doesn't apply here.
@@ -109,7 +109,8 @@ names.
 | `hdash` | Bevy dashboard over every task in the notes tree — the issue it records, its worktree, PRs, done. One card per piece of work |
 | `hobby-mml-lsp` | HMML language server, routed to `.hmml` review deltas by file type |
 | 4 vendored LSPs | `claude-lsp`, `claude-skills-lsp`, `treesitter-class-lsp`, `path-lsp` — buildable without the work checkout |
-| 17 skills | Task loop (journal, resume, aspect, triage, reflect), HMML delta extract, comment review, PR + task:build, issues in the notes |
+| `hmail` | Mail between the sessions of a task, and a mail to yourself once a command succeeds |
+| 18 skills | For Claude and Vibe: task loop (journal, resume, aspect, triage, reflect), HMML delta extract, comment review, PR + task-build, issues in the notes |
 
 ## Account Separation
 

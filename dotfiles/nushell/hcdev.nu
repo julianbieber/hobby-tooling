@@ -174,7 +174,7 @@ def hcdev-tab-target [parent: record, name: string] {
 
 def hcdev-agent-pane [size: string, agent: string, pickup: bool] {
     let command = if $agent == "vibe" { "vibe" } else { "chobby" }
-    let args = if $pickup { " {\n            args \"/task:pickup\"\n        }" } else { "" }
+    let args = if $pickup { " {\n            args \"/task-pickup\"\n        }" } else { "" }
     $"pane size=\"($size)\" command=\"($command)\" name=\"($agent)\" close_on_exit=false($args)"
 }
 
@@ -675,7 +675,7 @@ export def --env "hcdev new" [
 
 # Open started aspect `name` of the task as a tab in the task's session, or
 # switch to that tab when it is already open. The tab starts a fresh
-# `chobby "/task:pickup"` (or `vibe "/task:pickup"`) in the aspect's worktree,
+# `chobby "/task-pickup"` (or `vibe "/task-pickup"`) in the aspect's worktree,
 # whatever the aspect's kind, in the session's mode and with the session's agent. The task is the one the current
 # directory lies in (its worktree, or any of its aspect worktrees) unless
 # `--task` names it. When the task's session is not running it is started, in

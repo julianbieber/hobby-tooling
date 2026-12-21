@@ -1,4 +1,5 @@
 ---
+name: structure
 description: Check a repo against the code quality standards its structure.hstruct states — explain what a count is made of, attempt the fix when one regressed, ratchet a budget the code has moved below, and draft standards for a repo that has none
 argument-hint: '[<repo>] [--draft | --explain <standard>]'
 allowed-tools: Bash(hobby-struct-parser:*), Bash(git diff:*), Bash(git status:*), Bash(git -C:*), Bash(pwd:*), Bash(ls:*), Bash(wc:*), Read, Grep, Glob, Edit, Write

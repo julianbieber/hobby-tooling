@@ -35,13 +35,14 @@ dotfiles/
   claude-md/                          # symlinked into ~/.claude-hobby/ and ~/fun_worktrees/
 bin/{chobby, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
-skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/
+skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/ and ~/.vibe/skills/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
 settings/vibe.hooks.toml              # symlinked to ~/.vibe/hooks.toml by `just install-vibe`
 scripts/                              # install logic too involved for a justfile recipe
 lsps/hobby-mml-lsp/                   # forked HMML language server + grammar.md
 lsps/{claude,claude-skills,treesitter-class,path}-lsp/   # vendored from the work checkout
 mcps/{just-mcp, lsp-mcp, tree-extract}/   # vendored from the work checkout
+mcps/session-mail/                    # mail between a task's sessions: MCP server and `hmail`
 tools/hdash/                          # the work dashboard and htab, the Claude-mode overview pane (ratatui)
 tools/hatlas/                         # a Bevy app's linked HTML atlas, from rustdoc JSON
 tools/{hresearch, hlib}/              # the research CLI and its lib, and the research library TUI
@@ -121,7 +122,7 @@ merge. `hwt done` reads the states live from `gh` and refuses otherwise; `-f` sk
 that check and the aspect check, and so does `--dropped`. hdash's `toggle_done` runs
 `hwt done`/`hwt undone`, so the rule lives in `hwt.nu` alone. `hwt done --dropped` records a task that will not be done as `"dropped": true`
 beside `"done": true`, so every reader that hides done work hides it too, and hdash
-badges it `dropped`. `/task:build` waits in `journal` for its PR to merge, in a task
+badges it `dropped`. `/task-build` waits in `journal` for its PR to merge, in a task
 as in an aspect, and stops on a closed one; it never runs `hwt done` itself. PR state
 is never stored in `prs.json`.
 
@@ -321,13 +322,13 @@ first. Started without a terminal it re-runs itself in a fullscreen Alacritty ti
 classed `hdash`; warnings go to `~/.cache/hdash/hdash.log`, never to the screen. With the
 port came what the work version had grown and this one had not: the list rescans by
 itself when the notes or worktree trees move, a fuzzy filter narrows the project sidebar,
-filter chips narrow the list (including by the `/task:build` phase in
+filter chips narrow the list (including by the `/task-build` phase in
 `build-task.json`), and the primary button reads **Focus** when a window already shows the
 task's session — it activates that window, so leftwm switches to its tag — or **Attach**
 when the session runs without one.
 
 A card also carries the session's **live plan**: `todo` and `waiting_on` from the same
-`build-task.json`, which `/task:build` keeps current — a `▸ Todo (3/7)`
+`build-task.json`, which `/task-build` keeps current — a `▸ Todo (3/7)`
 toggle with the active step beside it, `waiting: <line>` in amber while a gate holds, and
 the whole list when expanded. It is the hobby half of work's `flow` record: the todos and
 the waiting line came over, the aspects did not as they were, because a second PR here is
@@ -349,7 +350,7 @@ session name is spelled.
 **Installing never needs tests** — the committed code is already tested, so
 `install-dash` builds and replaces the binary and nothing more.
 
-## Every run is `/task:build`, and nothing runs unattended
+## Every run is `/task-build`, and nothing runs unattended
 
 `/task:auto`, `/task:coordinate`, `/task:goal`, `hauto`, `hcoord`, the
 `hobby-auto` layout, `hcdev auto`, `hcdev coordinator`, `hcdev claude-pane` and
@@ -358,12 +359,12 @@ the reserved `coordinator` topic are gone
 `## intent`, `## removal-scope`, `## drop-hcoord`). The aspect queue had been
 built on the unattended mode, and that was never what it was for: the intent was
 only to change when the questions are asked and when the implementation starts.
-Every task and every aspect is worked through `/task:build`, FRAME and LAND
+Every task and every aspect is worked through `/task-build`, FRAME and LAND
 included.
 
 What `hcoord` still did for the gated pipeline — waiting for a PR's checks,
 waiting for a merge, sorting a red check into the diff's own or not — is `gh`
-in the skill: `gh pr checks --watch`, and a background `gh pr view` loop. The
+in the skill: `gh pr checks --watch`, and `hmail when` around `gh pr view`. The
 bound of three repairs on a red check is a rule in the skill rather than in a
 binary. A PR is merged by me, unless I say in the session that it may merge once
 its checks are green (`## self-merge-permission`).
@@ -373,7 +374,7 @@ The coordinator notes dirs that exist stay as done tasks under the topic
 
 ### Two sittings, and a component model only I write
 
-`/task:build` takes my attention twice per task (or code aspect): **FRAME**
+`/task-build` takes my attention twice per task (or code aspect): **FRAME**
 before any code, and **LAND** on a draft PR whose CI is already green.
 Implement and verify between them do not stop; a design choice is recorded in
 `decisions` and put to me at LAND. It is the work flow's rewrite, copied whole
@@ -434,31 +435,31 @@ branches (`## no-commit-picking`), which is why `hwt subtask --take` has no
 successor.
 
 **Every kind starts the same way** (`## aspect-start`): the tab's Claude pane
-is a fresh `chobby "/task:pickup"`, whatever the aspect's state.
-`/task:pickup` is the one place that says how a session picks up its work from
+is a fresh `chobby "/task-pickup"`, whatever the aspect's state.
+`/task-pickup` is the one place that says how a session picks up its work from
 the notes (`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
-`## session-pickup-shape`): in an aspect worktree it runs `/task:aspect` while
+`## session-pickup-shape`): in an aspect worktree it runs `/task-aspect` while
 the aspect is unfinished and prints its outcome once it is finished; in a task
 worktree, where it is typed rather than launched (`## session-pickup-task-tab`),
-it runs `/task:build` while a build is in flight and `journal:resume`
+it runs `/task-build` while a build is in flight and `journal-resume`
 otherwise. No tab resumes a conversation: a session starts fresh in its
-directory (`## session-pickup-done-when-reading`). `/task:aspect` reads the kind: a
+directory (`## session-pickup-done-when-reading`). `/task-aspect` reads the kind: a
 research aspect is answered into `findings.md`; a code aspect runs the full
-`/task:build` pipeline in its worktree (`## code-aspect-pipeline`), with its
+`/task-build` pipeline in its worktree (`## code-aspect-pipeline`), with its
 state file, plan and journal in the aspect's notes dir, the task's
 `business-context.md`, `is_aspect` skipping the split, and the PR against the
 base.
 
 **Code aspects worked now ask first, then implement in turn.** Decided in
 `notes/hobby-tooling/llm_workflow/drop_auto_mode/business-context.md`: every
-tab opens at once — from GATE S, or `/task:build queue` over aspects added one
+tab opens at once — from GATE S, or `/task-build queue` over aspects added one
 by one — runs FRAME and writes its plan, then waits in
 `await-turn` (`## questions-first`). The task's session waits for the running
 aspect's `aspect.json` to reach `done`, sets the next one `running` in
-`queue.json` and messages its session (`## queue-driver`); that aspect rebases
+`queue.json` and mails its session a `turn` (`## queue-driver`); that aspect rebases
 onto its base, replans from the recorded answers as if given now when the base
 moved, prints what changed against its first plan (`## stale-plan`), and runs
-the rest of `/task:build`. Research aspects still start in parallel tabs.
+the rest of `/task-build`. Research aspects still start in parallel tabs.
 
 **An aspect is not a task**: no `task.json`, so `scan_tasks` and `known-tasks`
 never enumerate it and it has no card. It is listed on its task's card with
@@ -473,7 +474,7 @@ first PR. Under a separate root each of them says "not a task" unchanged, and
 aspect awareness is added only where it is wanted: `hresearch` resolves an
 aspect worktree to the aspect's notes dir. `@` is in the branch name only;
 `<task>/<name>` cannot coexist with a branch `<task>`. `track-pr` therefore
-does not record an aspect's PR; `/task:build` writes it into `aspect.json`.
+does not record an aspect's PR; `/task-build` writes it into `aspect.json`.
 
 **A tab, not a session.** `hcdev tab <name>` opens a started aspect with
 `zellij --session <task's> action new-tab`, or switches to it; with the
@@ -515,7 +516,7 @@ listing merged work as open, and the parent answered "is this done?" from what i
 saw when it started the aspects.
 
 **No aspect writes the task's notes** (`## who-writes-parent`,
-`## parent-issue-body`). `aspect.json` is the static place: `/task:aspect finish`
+`## parent-issue-body`). `aspect.json` is the static place: `/task-aspect finish`
 adds `outcome` and `open_items` beside `state`. `hwt aspect list` reads them, and
 asks `gh` for the live state of a PR still at `pr`. An open item a task of its own
 covers carries that task in `issue`, which makes it done from this task's view
@@ -523,16 +524,14 @@ covers carries that task in `issue`, which makes it done from this task's view
 
 **The child messages the parent, and the parent closes itself**
 (`## who-writes-parent`, `## parent-done`). The message says only to read the
-record. The peer is found by name: a default session name starts with its
-directory's basename, its non-alphanumerics as `-`, which is why an aspect's
-session (`<aspect>-…`) cannot match its task's. A handed-off parent then runs
-`hwt done`, whose refusal means an aspect is still unfinished. No parent listed
-loses nothing: the record is on disk, and the task-context hook points any later
+record, and goes to `main`, the mail name of the task's own session. A handed-off
+parent then runs `hwt done`, whose refusal means an aspect is still unfinished. No
+parent running loses nothing: the record is on disk, and the task-context hook points any later
 session of that task at `hwt aspect list`, including after a compaction.
 
 **A respawn is what notices a merge nobody watched** (`## merge-without-session`).
-An unfinished aspect's tab starts `/task:aspect` through `/task:pickup`, and
-`/task:aspect` reads a `pr`'s state once: merged goes to `/task:build journal`.
+An unfinished aspect's tab starts `/task-aspect` through `/task-pickup`, and
+`/task-aspect` reads a `pr`'s state once: merged goes to `/task-build journal`.
 
 **A follow-up waits on a PR through its block** (`## waits-on-meaning`):
 `blocked: {pr, pr_state}`, set with `hwt block --pr`. A merged PR is `ready`, the
@@ -596,25 +595,59 @@ matches it. The notes session `hwt sync` starts is Claude unless `$HOBBY_AGENT` 
 `vibe`, which keeps `hwt sync` free of flags. (`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
 `## interface-vibe-sessions`.)
 
-**Vibe starts as Claude does** — `vibe "/task:pickup"` where Claude runs `chobby
-"/task:pickup"` (`## vibe-pickup-start`): the goal is the same skills under both, so
-the launchers do not special-case Vibe. Whether a skill runs under Vibe is the
-`vibe-skills` aspect's question, not the launchers'. Vibe has no system prompt flag, so
-hmap's standing instructions are the start of Vibe's first prompt instead.
+**Vibe starts as Claude does** — `vibe "/task-pickup"` where Claude runs `chobby
+"/task-pickup"` (`## vibe-pickup-start`): the goal is the same skills under both, so
+the launchers do not special-case Vibe. Vibe has no system prompt flag, so hmap's
+standing instructions are the start of Vibe's first prompt instead.
 
 **`~/.vibe` is the hobby Vibe home** (`## vibe-home`): there is no work Vibe, so no
 wrapper like `chobby` and no second `$VIBE_HOME`. `just install-vibe` points its
-`just-mcp`, `lsp-mcp` and `tree-extract` at the `hobby-*` binaries, editing
-`config.toml` in place with Vibe's own tomlkit, and links its `hooks.toml`.
+`just-mcp`, `lsp-mcp`, `tree-extract` and `session-mail` at the `hobby-*` binaries,
+editing `config.toml` in place with Vibe's own tomlkit, and links its `hooks.toml`. It also turns
+off `include_commit_signature`, which has Vibe sign commits as co-author.
+
+**There is one copy of each skill** (`## vibe-skills-scope`). Both homes link to the same
+`skill.md`, so:
+
+- names are hyphenated and flat, because Vibe allows no `:` in one
+  (`## vibe-skills-naming`), and every `skill.md` carries `name:`, which Vibe requires;
+- a body names no tool only one agent has, and speaks of "the text after the skill's name"
+  rather than `$ARGUMENTS`, which Vibe leaves as it stands;
+- `allowed-tools` holds Claude's names. In Vibe they approve nothing, so Vibe asks where
+  Claude does not.
+
+`just install-skills` owns `~/.vibe/skills` (`## interface-skill-names`): what is not ours
+goes on every run, a real file or directory aside to `skills.pre-hobby-tooling.<timestamp>`.
 
 **The hooks are written once, against Claude's payload.** `hooks/vibe-adapter` turns a
 Vibe hook payload into Claude's shape, runs the named hook, and turns its answer back
 (`deny` for a block, `hook_specific_output` for context), so `session-state`,
-`task-context`, `tool-audit`, `mise-guard` and `track-pr` run unchanged under Vibe and
-learn the agent only from `HOBBY_AGENT=vibe`. A Vibe session's process is `vibe-rs`; the
-session-state record carries `agent`. Claude's `PermissionRequest` has no Vibe event, so
+`task-context`, `session-mail`, `tool-audit`, `mise-guard` and `track-pr` run unchanged
+under Vibe and learn the agent only from `HOBBY_AGENT=vibe`. A Vibe session's process is
+`vibe-rs`; the session-state record carries `agent`. Claude's `PermissionRequest` has no Vibe event, so
 `edit-before-execute` does not run there. `claude-conversation` reads Vibe's payload itself,
 because it needs `post_llm`, which has no Claude counterpart.
+
+### Session mail replaces what only Claude had
+
+Claude sessions could message each other and be woken by a finished background command;
+Vibe has neither in the terminal. Both now go through `mcps/session-mail`, a reduced port of
+the work tooling's mail (`## vibe-skills-messaging`): the `mail_send` and `mail_inbox` tools,
+the `hmail` CLI, and a hook that hands mail over at a session's start, at a prompt and at the
+end of a turn, where it blocks the stop.
+
+- **A session's name is its directory's**: `main` in the task worktree, the aspect's name
+  under `~/fun_aspects`. Nothing records session ids, and `hwt aspect new main` is refused.
+- **An idle recipient is woken** by a prompt typed into its zellij pane, only when its turn
+  is over, nothing waits on me there and its prompt holds no draft of mine
+  (`## mail-while-focused`). The typed prompt carries no message text, and the delivered
+  mail says it comes from an agent and approves nothing on my behalf.
+- **`hmail when --body <text> -- <command>` is the one way to wait** for both agents
+  (`## interface-vibe-skills-install`). It returns at once, retries every 30 s, and mails the
+  session that started it; if that session cannot be woken just then, it keeps trying. The
+  waiting process lives in the worktree, so `hcdev close` ends it.
+- **Mail is gone after a reboot.** `aspect.json` and `queue.json` stay the record; a mail only
+  says to read them.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 
@@ -905,7 +938,7 @@ own name into the `generator:` field of `.project-description.md` and the
 `.git/info/exclude` comment. That last one is safe because the exclude dedup keys on
 the path, not the comment.
 
-Only the *general-purpose* three are here, and the omissions are deliberate rather
+Only the *general-purpose* three are vendored whole, and the omissions are deliberate rather
 than pending work:
 
 - `db-mcp` and `jira-mcp` speak to work systems. Hobby projects have no databases,
@@ -994,7 +1027,7 @@ public element's comment when it tells the caller something the names and types
 do not. Nothing else** — no body comment, no comment on a private element or a
 test. Every comment has to read correctly to someone who never saw the
 conversation or the diff. `/comment-pass` enforces it, over a branch diff or a
-path, in the `verify` phase of `/task:build`.
+path, in the `verify` phase of `/task-build`.
 
 **What I want a comment for** is recorded in
 `notes/hobby-tooling/skills/review_too_strict/business-context.md`
@@ -1190,7 +1223,7 @@ edit; an accepted entry becomes an issue through `/issue-create`, one at a
 time, because the topic, the task name and the body are per-issue decisions and a batch
 would make both of them mine to fix afterwards rather than mine to make.
 
-`/task:build` applies them too, in its `assess-split` phase — the one-time
+`/task-build` applies them too, in its `assess-split` phase — the one-time
 question of whether this task is really one task, asked before any planning and
 ending at a hard gate. A piece it cuts off is an **aspect** of this task — a
 separate branch and PR, worked in a tab now or later — or a **task** for later,
