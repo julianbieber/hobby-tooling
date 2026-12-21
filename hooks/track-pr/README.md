@@ -13,4 +13,9 @@ and `hwt` can show its live status:
   `pr`, and every task named in the aspect's `blocks` is set to wait on the PR
   (`hwt block --pr`).
 
+A URL is recorded only when `gh pr view` resolves it, because the hook matches
+`gh pr create` in the command's text: a command that merely mentions it and
+prints a PR-shaped URL would otherwise record that URL. A PR opened while `gh`
+cannot reach GitHub is therefore not recorded.
+
 Effect-only: never blocks, never commits the notes repo.
