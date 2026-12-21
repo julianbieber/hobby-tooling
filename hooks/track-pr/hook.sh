@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# PostToolUse hook: when the agent opens a PR with `gh pr create`, record it in the
-# task's notes `prs.json` so hdash can show its live status.
+# PostToolUse hook: records a PR the agent opens with `gh pr create`.
 #
-# Ported from the work hook. The only real change is the path parse: hobby tasks
-# live at ~/fun_worktrees/PROJECT/TOPIC/TASK, three levels rather than two, and
-# the notes tree mirrors that.
+# From a task worktree (~/fun_worktrees/PROJECT/TOPIC/TASK) the PR is appended to
+# the task's notes `prs.json`. From an aspect worktree
+# (~/fun_aspects/PROJECT/TOPIC/TASK/NAME) it becomes `pr` in that aspect's
+# `aspect.json`, an `open` or `active` aspect moves to `pr`, and every task in
+# the aspect's `blocks` is set to wait on the PR.
 #
 # Input: JSON on stdin from Claude Code PostToolUse, with
 #        { tool_name, tool_input, tool_output, cwd }.
@@ -33,10 +34,39 @@ OUT=$(echo "$INPUT" | jaq -r '.tool_output.stdout // .tool_response.stdout // .t
 URL=$(echo "$OUT" | grep -Eo 'https://github\.com/[^[:space:]]+/pull/[0-9]+' | head -n1 || true)
 [ -n "$URL" ] || exit 0
 
-# Determine project/topic/task from the working directory:
-# ~/fun_worktrees/PROJECT/TOPIC/TASK/...
-WORKTREE_BASE="$HOME/fun_worktrees"
 CWD=$(echo "$INPUT" | jaq -r '.cwd // empty')
+NOTES_BASE="$HOME/fun_repos/hobby-mimisbrunnr/notes"
+
+record_aspect_pr() {
+  local rel=${CWD#"$HOME/fun_aspects"/} project topic task name meta tmp blocked
+  IFS=/ read -r project topic task name _ <<<"$rel"
+  meta="$NOTES_BASE/$project/$topic/$task/aspects/$name/aspect.json"
+  [ -f "$meta" ] || return 0
+  tmp=$(mktemp)
+  if jaq --arg url "$URL" \
+    '.pr = $url | (.state // "open") as $s | if $s == "open" or $s == "active" then .state = "pr" else . end' \
+    "$meta" > "$tmp" 2>/dev/null; then
+    mv "$tmp" "$meta"
+  else
+    rm -f "$tmp"
+    return 0
+  fi
+  jaq -r '.blocks // [] | .[]' "$meta" 2>/dev/null | while IFS=/ read -r blocked_project blocked; do
+    [ -n "$blocked_project" ] && [ -n "$blocked" ] || continue
+    HWT_URL="$URL" HWT_TASK="$blocked" HWT_PROJECT="$blocked_project" \
+      nu -n -c 'use ~/.config/nushell/hwt.nu *; hwt block --pr $env.HWT_URL --task $env.HWT_TASK --project $env.HWT_PROJECT' \
+      >/dev/null 2>&1 || true
+  done
+}
+
+case "$CWD" in
+  "$HOME/fun_aspects"/*/*/*/*)
+    record_aspect_pr
+    exit 0
+    ;;
+esac
+
+WORKTREE_BASE="$HOME/fun_worktrees"
 case "$CWD" in
   "$WORKTREE_BASE"/*/*/*) : ;;
   *) exit 0 ;;
@@ -54,7 +84,7 @@ REPO=$(echo "$URL" | sed -nE 's#https://github\.com/([^/]+/[^/]+)/pull/[0-9]+#\1
 OPENED=$(date '+%Y-%m-%d')
 TITLE=$(gh pr view "$URL" --json title -q '.title' 2>/dev/null || true)
 
-NOTES_DIR="$HOME/fun_repos/hobby-mimisbrunnr/notes/$PROJECT/$TOPIC/$TASK"
+NOTES_DIR="$NOTES_BASE/$PROJECT/$TOPIC/$TASK"
 PRS="$NOTES_DIR/prs.json"
 mkdir -p "$NOTES_DIR"
 [ -s "$PRS" ] || echo '[]' > "$PRS"
