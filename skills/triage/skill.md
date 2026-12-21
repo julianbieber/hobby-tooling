@@ -1,4 +1,5 @@
 ---
+name: triage
 description: Review and triage open action items from journals and known issues
 allowed-tools: Bash(ls:*), Bash(pwd:*), Read, Write, Edit, Glob, Grep
 ---

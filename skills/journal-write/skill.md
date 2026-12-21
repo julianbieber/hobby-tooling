@@ -1,4 +1,5 @@
 ---
+name: journal-write
 description: Journal programming task progress to hobby-mimisbrunnr
 allowed-tools: Bash(git branch:*), Bash(git status:*), Bash(git rev-parse:*), Bash(ls:*), Bash(pwd:*), Bash(mkdir:*), Read, Write, Edit
 ---

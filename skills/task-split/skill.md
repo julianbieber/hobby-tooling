@@ -1,4 +1,5 @@
 ---
+name: task-split
 description: Carve a project or an issue that holds several tasks into a sequence of tasks that each satisfy the task-shaping rules, and hand back the list for me to edit before any of it is written up
 allowed-tools: Bash(git branch:*), Bash(git log:*), Bash(git remote:*), Bash(pwd:*), Bash(ls:*), Bash(rg:*), Bash(gh pr:*), Read, Grep, Glob
 ---
@@ -6,8 +7,8 @@ allowed-tools: Bash(git branch:*), Bash(git log:*), Bash(git remote:*), Bash(pwd
 Take a body of work and produce the ordered list of tasks it should be split
 into, with each one tested against the shaping rules in `CLAUDE.md`.
 
-**Arguments:** $ARGUMENTS — the project, goal, or task with an `issue.md` to carve up. If
-empty, ask what is being split.
+**Argument**, after the skill's name: the project, goal, or task with an `issue.md` to
+carve up. If empty, ask what is being split.
 
 **This skill writes nothing.** Its output is a proposed list for me to edit;
 turning an accepted entry into an issue is `/issue-create`, one at a time,

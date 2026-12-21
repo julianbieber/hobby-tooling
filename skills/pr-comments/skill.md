@@ -1,4 +1,5 @@
 ---
+name: pr-comments
 description: Review PR comments and work on thumbs-up marked items
 allowed-tools: Bash, Read, Grep, Edit, Write
 ---

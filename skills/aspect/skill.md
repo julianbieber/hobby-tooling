@@ -1,10 +1,11 @@
 ---
+name: aspect
 description: Add an aspect to the current task — a piece of the task's own work, research or code, with a self-contained brief — and start it now as a tab of this task's session, or keep it on the task to start later before the task is done
 argument-hint: '<the work, in one sentence> [--later] [--code|--research] [--base <branch>]'
 allowed-tools: AskUserQuestion, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(test:*), Bash(nu -c:*), Bash(git status:*), Bash(git log:*), Read, Write, Edit
 ---
 
-Add `$ARGUMENTS` to the current task as an **aspect**: work that is part of
+Add the work given after the skill's name to the current task as an **aspect**: work that is part of
 this task, worked in a tab of this task's zellij session. Start it now, or add
 it so it is not forgotten and start it later — before the task is finished,
 since `hwt done` refuses a task with an unfinished aspect.
@@ -25,7 +26,8 @@ task of its own: `/issue-create`, not this.
    stop with "/aspect must run inside a task or aspect worktree". Notes dir:
    `~/fun_repos/hobby-mimisbrunnr/notes/PROJECT/TOPIC/TASK/`.
 
-2. **The work.** `$ARGUMENTS`, or — when empty — ask me for it. Do not invent
+2. **The work.** What was given after the skill's name, or — when nothing was —
+   ask me for it. Do not invent
    it. Rewrite it only to make it answerable: one question with what counts as
    an answer, or one change with what I should see once it is done.
 
@@ -36,7 +38,7 @@ task of its own: `/issue-create`, not this.
    - base: `--base <branch>`, else the default branch. The aspect is cut from
      its base when started and its PR targets it.
 
-   Whatever none of those settles, ask in one AskUserQuestion call.
+   Whatever none of those settles, ask in one question call.
 
 4. **Name**: 2–4 words, lowercase, `-`-separated, ≤30 chars, unique among
    `notes/.../TASK/aspects/`.
@@ -47,7 +49,7 @@ task of its own: `/issue-create`, not this.
    nu -c "use ~/.config/nushell/hwt.nu *; hwt aspect new <name> --kind <kind> --goal '<one line>' [--base <branch>] --task TASK --project PROJECT"
    ```
 
-6. **Write the brief** — overwrite `aspects/<name>/brief.md`. The tab's Claude
+6. **Write the brief** — overwrite `aspects/<name>/brief.md`. The tab's session
    has no memory of this conversation, so the brief is complete on its own:
 
    ```markdown

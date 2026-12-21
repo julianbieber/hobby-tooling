@@ -1,4 +1,5 @@
 ---
+name: issue-update
 description: Decide whether the task's issue warrants a progress entry, gather the evidence for one, and append it to the issue.md in the task's notes for me to edit
 allowed-tools: Bash(git branch:*), Bash(git -C:*), Bash(git log:*), Bash(gh pr:*), Bash(ls:*), Bash(pwd:*), Bash(date:*), Read, Write, Edit
 ---

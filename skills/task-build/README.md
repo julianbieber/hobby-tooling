@@ -3,9 +3,9 @@
 | Field        | Value                                                                  |
 | ------------ | ---------------------------------------------------------------------- |
 | Type         | skill                                                                  |
-| Install path | `~/.claude-hobby/commands/task/build.md` → `/task:build`               |
+| Install path | `~/.claude-hobby/commands/task-build.md` → `/task-build`               |
 | Owner        | @julianbieber                                                          |
-| Dependencies | `journal:resume`, `hmml-extract`, `comment-pass`, `structure`, `journal:write`, `task:aspect`; nushell `hwt aspect`; `gh` |
+| Dependencies | `journal-resume`, `hmml-extract`, `comment-pass`, `structure`, `journal-write`, `task-aspect`; nushell `hwt aspect`; `gh` |
 | Status       | experimental                                                           |
 | Supersedes   | `dev-flow`                                                             |
 
@@ -209,25 +209,25 @@ Most tasks are one task, and the phase is expected to say so in a line.
 
 Several code aspects started at once each stopped at their own FRAME and
 LAND, in whichever tab got there first, so the planning was spread over the
-whole run. The `queue` phase keeps every aspect a regular `/task:build` run in
+whole run. The `queue` phase keeps every aspect a regular `/task-build` run in
 its own tab, both sittings included, and changes only when the implementation starts:
 every tab opens at once, runs FRAME and writes its plan, then waits in
 `await-turn`; the task's session starts the next one's implementation once the
 one before it has merged, so it rebases onto a base that already holds it.
 
 Decided in `notes/hobby-tooling/llm_workflow/drop_auto_mode/business-context.md`:
-nothing unattended — every run is `/task:build` with its gates (`## intent`);
+nothing unattended — every run is `/task-build` with its gates (`## intent`);
 the aspect's own session asks, then stops (`## questions-first`); the task's
 session wakes the next aspect (`## queue-driver`); a stale plan is replanned
 from the recorded answers as if given now, and what changed is printed
 (`## stale-plan`); a merge stays mine unless I say in the tab that the PR may
 merge once green (`## self-merge-permission`). Entry from GATE S and from
-`/task:build queue` and research aspects in parallel tabs carry over from
+`/task-build queue` and research aspects in parallel tabs carry over from
 `llm_workflow/aspect_order` (`## entry-point`, `## research-aspects`).
 
 `queue.json` in the task's notes dir is the queue's whole state. Only the
 task's session moves an aspect to `running`, and writes that before it sends
-the message, so a tab restarted after that point picks its turn up by itself.
+the `turn` mail, so a tab restarted after that point picks its turn up by itself.
 
 ## Where the standards fit
 
@@ -274,14 +274,14 @@ sometimes only the high level and sometimes the program design more closely
 | phase | runs | ends |
 |---|---|---|
 | `assess-split` | precondition check, the cut tested against the shaping rules | GATE S |
-| `handed-off` | `hwt aspect new` per approved aspect, `/issue-create` per task, `journal:write`, every aspect worked now started in its tab | terminal, or `queue` |
+| `handed-off` | `hwt aspect new` per approved aspect, `/issue-create` per task, `journal-write`, every aspect worked now started in its tab | terminal, or `queue` |
 | `queue` | waits on each queued code aspect's merge, then tells the next one it is its turn (`queue.json`) | runs to the last merge |
 | `await-turn` | in an aspect: waits for its turn, then rebases and replans if the base moved | falls through to `implement` |
 | `frame` | prior art, the repo's standards, the model sync, `/clear`, business rounds, the interface round, the prediction, the plan | a stop per round, then falls through |
 | `implement` | the change from the plan; choices recorded in `decisions` | falls through |
 | `verify` | run + test, the repo's CI locally, `/comment-pass`, `/structure`, commits, draft PR, its CI to green | falls through, or stops when CI is blocked |
 | `await-review` | LAND: prediction vs code, choices, what needs deciding; `design`, `diff`, `messages`, `delta` zoom in | `approve` |
-| `journal` | waits for the merge, folds the models, `journal:write`; a closed PR stops it | `done` |
+| `journal` | waits for the merge, folds the models, `journal-write`; a closed PR stops it | `done` |
 
 State lives in `build-task.json` in the task's notes dir, beside the plan, the
 model copies and `model-comparison.md`. Older records are migrated to these
@@ -299,12 +299,12 @@ prunes stale symlinks on the next run.
 ## Usage
 
 ```
-/task:build "make the spawner respect the wave budget"
-/task:build --issue
-/task:build --notes
-/task:build implement
-/task:build context          # more business rounds, then back to the phase
-/task:build --no-split       # I already know this is one task
+/task-build "make the spawner respect the wave budget"
+/task-build --issue
+/task-build --notes
+/task-build implement
+/task-build context          # more business rounds, then back to the phase
+/task-build --no-split       # I already know this is one task
 ```
 
 ## Known Limitations

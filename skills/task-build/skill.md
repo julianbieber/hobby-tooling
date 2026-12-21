@@ -1,13 +1,14 @@
 ---
+name: task-build
 description: Run a task end to end in two sittings of mine — FRAME (my component model talked through and brought up to date, the business context only I hold, the interface the change exposes, my prediction of the change) and LAND (my prediction compared with the code on a draft PR with green CI) — with implement and verify between them running without stops, the split into aspects assessed once up front, and my lines folded into my component models once the PR has merged
 argument-hint: '[<description> | --issue | --notes] [<phase> | context | queue [<aspect>...]] [--no-context] [--no-split]'
-allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, ListAgents, SendMessage, Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git branch:*), Bash(git -C * status:*), Bash(git -C * diff:*), Bash(git -C * log:*), Bash(git -C * rev-parse:*), Bash(git -C * ls-files:*), Bash(git -C * merge-base:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr ready:*), Bash(gh repo view:*), Bash(jaq:*), Bash(cp:*), Bash(diff:*), Bash(git merge-file:*), Bash(git -C * show:*), Bash(gh pr checks:*), Bash(gh pr merge:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(nu -c:*), Bash(cargo:*), Bash(just:*)
+allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, mcp__session-mail__mail_send, mcp__session-mail__mail_inbox, Bash(hmail:*), Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git branch:*), Bash(git -C * status:*), Bash(git -C * diff:*), Bash(git -C * log:*), Bash(git -C * rev-parse:*), Bash(git -C * ls-files:*), Bash(git -C * merge-base:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr ready:*), Bash(gh repo view:*), Bash(jaq:*), Bash(cp:*), Bash(diff:*), Bash(git merge-file:*), Bash(git -C * show:*), Bash(gh pr checks:*), Bash(gh pr merge:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(nu -c:*), Bash(cargo:*), Bash(just:*)
 ---
 
 Run a task end to end. Each rule below exists because of a problem I had; keep
 the rule's intent when a case does not fit its letter. The work itself is done
-by existing skills (`journal:resume`, `journal:write`, `comment-pass`,
-`structure`, `hmml-extract`, `issue-create`, `task:aspect`); do not redo what
+by existing skills (`journal-resume`, `journal-write`, `comment-pass`,
+`structure`, `hmml-extract`, `issue-create`, `task-aspect`); do not redo what
 they own. If I ask for something off-pipeline, handle it, then re-anchor on the
 current phase.
 
@@ -64,7 +65,7 @@ The handles `## prose-not-slots`, `## discussion-not-quiz`, `## my-questions-lea
 1. **Task** from `pwd`: `~/fun_worktrees/PROJECT/TOPIC/TASK`, the task dir is
    the worktree. Fallback: the branch name (skip `main`/`master`/`develop`).
    **A code aspect** runs from `~/fun_aspects/PROJECT/TOPIC/TASK/NAME` (started
-   by `/task:aspect`); then for the whole run:
+   by `/task-aspect`); then for the whole run:
    - **the notes dir** is `notes/PROJECT/TOPIC/TASK/aspects/NAME/` — the state
      file, plan, journal, model copies and delta go there;
    - `business-context.md` stays the **task's**, at `notes/PROJECT/TOPIC/TASK/`;
@@ -74,7 +75,7 @@ The handles `## prose-not-slots`, `## discussion-not-quiz`, `## my-questions-lea
    - `is_aspect: true`, which skips `assess-split`.
 
 2. **Brief**, from the first argument: free text (recorded verbatim), `--issue`
-   (the task's `issue.md`), `--notes` or nothing (`journal:resume` over the
+   (the task's `issue.md`), `--notes` or nothing (`journal-resume` over the
    notes dir, plus `issue.md` when there is one), nothing in an aspect
    (`brief.md`). Record `brief_source` and `brief`; say the goal and next step
    in 2–4 lines.
@@ -174,7 +175,7 @@ or **a task** for later (`/issue-create`, its own card). There is no third.
 1. **Branch already holds work** (`git status --short`, commits ahead of
    `origin/<default>`) → `split: {"outcome": "none", "reason": "task already in
    flight"}`, one line, `frame`. Commits never move between branches.
-2. **Read the whole task**; from a bare description also run `journal:resume`.
+2. **Read the whole task**; from a bare description also run `journal-resume`.
 3. **Draft the cut as deliverables** — the order in which a player or a caller
    gains capability — before looking at the code layout.
 4. **Test each candidate against the Task shaping rules** in
@@ -207,7 +208,7 @@ continue and I'll create them. Say `no split` and I'll carry on as one task."*
    `nu -c "use ~/.config/nushell/hwt.nu *; hwt block --reason 'waits on aspect <name> of <this task>' --task <t> --project <p>"`
    and `<p>/<t>` in that aspect's `blocks` in `aspect.json`.
 3. `split: {"outcome": "split", …}`, `phase: handed-off`, write the state.
-4. `journal:write` once: the decomposition, why each cut fell where it did,
+4. `journal-write` once: the decomposition, why each cut fell where it did,
    and the rejected candidates. `## Current State` says to read
    `hwt aspect list`.
 5. With code aspects worked now, write `queue.json` (**Phase `queue`**) first;
@@ -239,19 +240,20 @@ queued.
 Only this session moves an aspect to `running` (`## queue-driver`). For the
 one that is `running`:
 
-1. Wait, in the background (`run_in_background: true`):
-   `until jaq -e '.state == "done" or .state == "closed"' <aspect notes dir>/aspect.json >/dev/null; do sleep 30; done`,
-   and end the turn. A resumed session with `phase: run` starts the same wait.
-   Never read the aspect's code, plan or diff.
-2. On its exit: `status: done`, `pr` from `aspect.json`; set the next
+1. Start the wait, which returns at once and mails this session, and end the turn:
+   `hmail when --body 'aspect <name> has finished: go on with the queue' -- jaq -e '.state == "done" or .state == "closed"' <aspect notes dir>/aspect.json`.
+   A resumed session with `phase: run` starts the same wait; `already waiting`
+   means it still runs. Never read the aspect's code, plan or diff.
+2. On its mail: `status: done`, `pr` from `aspect.json`; set the next
    `waiting` one `running` and write `queue.json` before anything else.
-3. Find its session with `ListAgents` (its name starts with the aspect's name,
-   non-alphanumerics as `-`) and `SendMessage`: `your turn in the <task> aspect
-   queue: rebase and implement (/task:build, phase await-turn)`. None listed →
-   `waiting_on: start aspect <name> in its tab`, one line, back to 1.
+3. `mail_send` to `<name>`, kind `turn`: `your turn in the aspect queue: rebase
+   and implement (/task-build, phase await-turn)`. `not_running` →
+   `waiting_on: start aspect <name> in its tab`; `drafting` or `waits_on_user` →
+   `waiting_on: prompt aspect <name> in its tab, its turn has come`. One line,
+   back to 1.
 
-A message from an aspect meanwhile is the `/task:aspect finish` notice; the
-wait already sees it. When every aspect is `done`: `phase: done`, one line per
+The `done` mail of `/task-aspect finish` says the same as the wait: whichever
+comes first moves the queue, and the other finds `queue.json` moved already. When every aspect is `done`: `phase: done`, one line per
 aspect with its PR, then go on as the task's `phase` says.
 
 ## Phase `await-turn` — an aspect waiting for its place in the queue
@@ -298,8 +300,8 @@ interface; a model not `predicted` → prediction).
    first business round.
 4. **Model sync** — see **Component models**. Skipped with `models: []` when
    the done-when promises no behaviour change. **Then the `/clear` stop**
-   (`## clear-after-sync`): `waiting_on: /clear, then /task:build`, print
-   *"The model is synced. `/clear`, then `/task:build` — FRAME continues with
+   (`## clear-after-sync`): `waiting_on: /clear, then /task-build`, print
+   *"The model is synced. `/clear`, then `/task-build` — FRAME continues with
    the questions."* and end the turn.
 5. **Business rounds** (skipped with `--no-context`). Read the brief,
    `issue.md` and the notes first, and ask nothing they answer. Ask what only I
@@ -460,8 +462,8 @@ In order, recording each result in `evidence`:
    does not fire: set `aspect.json` `state: pr` and `pr`, and for each
    `<p>/<t>` in its `blocks` run
    `nu -c "use ~/.config/nushell/hwt.nu *; hwt block --pr <url> --task <t> --project <p>"`.
-7. **CI on the PR.** `gh pr checks <url> --watch --interval 30` (Bash
-   `timeout: 600000`, at most four calls; then a stop, `checks still pending`).
+7. **CI on the PR.** `gh pr checks <url> --watch --interval 30` (the
+   shell tool's timeout at ten minutes, at most four calls; then a stop, `checks still pending`).
    `no checks reported` with workflows present: `gh run list --commit <sha>` —
    a run listed means watch again, none means green. A failure, read with
    `gh run view <id> --log-failed`, is one of:
@@ -527,17 +529,18 @@ On `approve`: `phase: journal`. With self-merge permission (rule 3):
 
 ## Phase `journal`
 
-**Done means merged.** Wait in the background (`run_in_background: true`):
-`until [ "$(gh pr view <url> --json state -q .state)" != OPEN ]; do sleep 30; done; gh pr view <url> --json state -q .state`,
-with `waiting_on: mark ready and merge <url>`, and end the turn; a respawned tab
-starts the same wait. `MERGED` → clear `waiting_on` and go on. `CLOSED` →
+**Done means merged.** Start the wait, which returns at once and mails this
+session, and end the turn with `waiting_on: mark ready and merge <url>`:
+`hmail when --body '<url> is merged or closed: go on with /task-build journal' -- sh -c 'gh pr view <url> --json state -q .state | grep -qE "MERGED|CLOSED"'`.
+A respawned tab starts the same wait; `already waiting` means it still runs. On
+its mail, `gh pr view <url> --json state -q .state`: `MERGED` → clear `waiting_on` and go on. `CLOSED` →
 print it and stop. A change pushed to the default branch on my word has no PR
 to wait for.
 
 1. **Fold** every `models` entry (**Component models**).
-2. `journal:write` — goal, what changed, evidence, open items, and what
+2. `journal-write` — goal, what changed, evidence, open items, and what
    my prediction got wrong.
-3. **In an aspect**, `/task:aspect finish`.
+3. **In an aspect**, `/task-aspect finish`.
 4. `phase: done`. Marking the task done is mine: `hwt done` refuses while a PR
    of the task is open or none has merged, and `hwt done --dropped` records one
    that will not be done. Print one line: task, PR, anything still open.

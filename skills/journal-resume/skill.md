@@ -1,6 +1,7 @@
 ---
+name: journal-resume
 description: Resume a task by delegating journal reading to a subagent that filters notes down to a focused, next-step context
-allowed-tools: Bash(git branch:*), Bash(git -C:*), Bash(ls:*), Bash(pwd:*), Read, Agent, SendMessage, AskUserQuestion
+allowed-tools: Bash(git branch:*), Bash(git -C:*), Bash(ls:*), Bash(pwd:*), Read, Agent, AskUserQuestion
 ---
 
 Resume work on the current task. Instead of loading every journal file into this
@@ -8,8 +9,8 @@ session, delegate the heavy reading to a subagent that surveys the notes, helps
 settle on the next step, and returns a **focused** package: the goal narrowed to
 that step plus only the context that bears on it. This session stays lean.
 
-**Optional argument (`$ARGUMENTS`)**: a next-step bias hint describing what the
-user wants to work on (e.g. `/journal:resume continue the proxy pool work`). Use
+**Optional argument**, after the skill's name: a next-step bias hint describing what the
+user wants to work on (e.g. `/journal-resume continue the proxy pool work`). Use
 it to pre-select / shortcut the "pick" step below. If empty, run the full survey
 → pick → focus flow.
 
@@ -55,8 +56,8 @@ If the notes dir **doesn't exist** or contains **no journal `.md` files** (only
 
 Spawn ONE subagent to do the reading — keep the big files out of this session.
 
-- Tool: `Agent`, `subagent_type: general-purpose`, `run_in_background: false`
-  (synchronous — we need its result before asking the user).
+- A general-purpose subagent, run in the foreground: its result is needed before
+  asking the user.
 - Give it: the absolute notes-dir path, the worktree path, and the bias hint (if
   any). Instruct it to:
   - Read `implementation.md` — especially `## Current State` (Status / Focus /
@@ -74,20 +75,18 @@ Spawn ONE subagent to do the reading — keep the big files out of this session.
   - If a bias hint was given, surface and rank the matching candidate(s) first.
   - Explicitly: NO file-content dumps, no long quotes.
 
-Keep the subagent's ID/name — step 6 continues it.
-
 ### 5. Pick the next step (work with the user)
 
 - If the bias hint clearly resolves to a single candidate, confirm it in one
   line and proceed to step 6 without a menu.
-- Otherwise use `AskUserQuestion` to present the candidate next steps as
-  options. The user can pick one or type a custom step via "Other".
+- Otherwise present the candidate next steps as the options of one question. The
+  user can pick one or type a step of their own.
 
 ### 6. Focus subagent (filter to the chosen step)
 
-Continue the **same** subagent via `SendMessage` (it still holds the full
-journal detail, so filtering is cheap — no re-read). Pass the chosen next step
-and request a **focused context package** for this session:
+Spawn a second subagent like the first, with the notes-dir path, the worktree
+path, the chosen next step and the files the survey named as its source. It
+reads those and returns a **focused context package** for this session:
 
 - The goal narrowed to this step (1–2 sentences).
 - Only the prior work / decisions / `### ` insight entries / `## Done` bullets
@@ -98,10 +97,6 @@ and request a **focused context package** for this session:
 - Relevant commands / queries / gotchas for this step.
 - Any outstanding PRs from `prs.json` relevant to this step.
 - Explicitly omit everything unrelated to the chosen step.
-
-**Fallback**: if continuing the same agent isn't possible, spawn a fresh
-`general-purpose` agent with the notes-dir path and the chosen step (accepting
-the cost of a re-read).
 
 ### 7. Present and start
 

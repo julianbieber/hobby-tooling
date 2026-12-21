@@ -1,10 +1,11 @@
 ---
+name: research
 description: Answer a question about a library, engine or dependency API as an answer-card file in the current task's research/ dir — slots of full sentences, copied snippets and verbatim quotes with links — or which techniques/approaches exist to do something, as an option-matrix, or how a technique or mechanism works, as an ASCII mechanism-figure; one run may write several linked cards. Use whenever I ask how to do something with an API or crate, which techniques/approaches exist for a problem, or how a technique or mechanism works, with or without /research.
 argument-hint: '<question, or several> [--seed <card>]'
 allowed-tools: Bash(hresearch:*), WebSearch, Read, Grep
 ---
 
-Answer $ARGUMENTS (or, when invoked by description rather than `/research`, my
+Answer the question given after `/research` (or, when invoked by description, my
 last message) as one or more fixed-shape research files — every claim in a
 slot, tied to a fetched source, and written so it reads on its own. Research
 writes no code: the only files it writes are in this task's `research/` dir.

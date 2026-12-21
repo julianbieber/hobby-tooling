@@ -1,16 +1,17 @@
 ---
-description: Work one aspect of a task in its own tab — a research aspect answered into findings.md, a code aspect built through /task:build to a merged PR against its base
-allowed-tools: Skill, ListAgents, SendMessage, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(gh pr view:*), Bash(nu -c:*), Bash(cargo:*), Bash(hresearch:*), WebSearch, Read, Write, Edit
+name: task-aspect
+description: Work one aspect of a task in its own tab — a research aspect answered into findings.md, a code aspect built through /task-build to a merged PR against its base
+allowed-tools: Skill, mcp__session-mail__mail_send, mcp__session-mail__mail_inbox, Bash(hmail:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(gh pr view:*), Bash(nu -c:*), Bash(cargo:*), Bash(hresearch:*), WebSearch, Read, Write, Edit
 ---
 
-You are the Claude of one **aspect**: a piece of a task's own work, worked in
+You are the session of one **aspect**: a piece of a task's own work, worked in
 a tab of the task's session so it does not fill the task's own context. Its
 `kind` in `aspect.json` says what done means, and this skill does the same
 first two steps for every kind:
 
 - **research** — answer the question into `findings.md` and stop (steps 3–5).
   No code goes into the task and no PR opens.
-- **code** — build the change through `/task:build` in this worktree, to a PR
+- **code** — build the change through `/task-build` in this worktree, to a PR
   against the aspect's base that has merged (step 6).
 
 Change nothing outside the aspect's worktree and notes dir, and the task's
@@ -24,7 +25,7 @@ The argument `finish` goes from step 1 straight to step 7.
 
 `pwd` is `~/fun_aspects/PROJECT/TOPIC/TASK/NAME` — the aspect's worktree, on
 branch `TASK@NAME`, cut from the task's committed state. Anywhere else, stop
-with "/task:aspect runs in an aspect worktree; open it with `hcdev tab`".
+with "/task-aspect runs in an aspect worktree; open it with `hcdev tab`".
 
 - aspect notes: `~/fun_repos/hobby-mimisbrunnr/notes/PROJECT/TOPIC/TASK/aspects/NAME/`
 - task notes: `~/fun_repos/hobby-mimisbrunnr/notes/PROJECT/TOPIC/TASK/`
@@ -40,7 +41,7 @@ other key). Any other state is a resume, usually a respawned tab, and is left
 as it is:
 
 - `pr` → `gh pr view <pr> --json state -q .state`. `MERGED` →
-  `/task:build journal`. `CLOSED` → say the PR was closed unmerged, and stop for
+  `/task-build journal`. `CLOSED` → say the PR was closed unmerged, and stop for
   my decision. `OPEN` → step 6.
 - `active` → carry on from what the notes and the worktree show.
 
@@ -53,7 +54,7 @@ at all — continues with step 3.
 ## 3. Answer
 
 - A question about a library, engine or API, which techniques exist, or how a
-  mechanism works → `/research` (Skill tool). Its cards land in this aspect's
+  mechanism works → the `/research` skill. Its cards land in this aspect's
   `research/` dir.
 - A question only the code can answer → read it, and **spike in this
   worktree**: a throwaway test, a benchmark, a prototype. The worktree is
@@ -104,11 +105,11 @@ Follow-up questions from me in this tab continue the same aspect: update
 
 ## 6. A code aspect
 
-Run `/task:build` (Skill tool) with no argument, in this worktree. It resolves
+Run the `/task-build` skill with no argument, in this worktree. It resolves
 the aspect from `pwd`, takes `brief.md` as its brief and keeps its own state in
 the aspect notes dir; its gates are mine as in any task. It sets
 `aspect.json` `state` to `pr` with the PR's URL once the PR is open, and runs
-`/task:aspect finish` once it has merged. Do not re-do what it owns.
+`/task-aspect finish` once it has merged. Do not re-do what it owns.
 
 ## 7. Report to the task
 
@@ -123,10 +124,10 @@ the aspect notes dir; its gates are mine as in any task. It sets
 2. **Lift a research aspect's waits:** for each `<project>/<task>` in `blocks`,
    `nu -c "use ~/.config/nushell/hwt.nu *; hwt unblock --task <task> --project <project>"`.
    A code aspect's waits are on its PR, and lift when that merges.
-3. **Tell the task.** `ListAgents`, and for each session whose name begins with
-   TASK, its non-alphanumeric characters written as `-`, `SendMessage`:
-   `Aspect NAME of TASK finished: read aspects/NAME/aspect.json. /task:build handed-off says what to do.`
-   With no such session, say so in one line: the record is on disk, and the
-   task's next session reads it.
+3. **Tell the task.** `mail_send` to `main`, kind `done`, the full path of
+   `aspect.json` in `refs`:
+   `Aspect NAME finished: read its aspect.json. /task-build handed-off says what to do.`
+   `not_running` needs nothing more: the record is on disk, and the task's next
+   session reads it.
 
 Never commit to the notes repo. Never touch the task's own worktree.
