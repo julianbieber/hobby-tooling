@@ -1,0 +1,85 @@
+#!/bin/bash
+# zj-understanding — open the understanding page of the aspect the focused
+# zellij tab belongs to, in Helix.
+#
+# The page is `understanding.md` in the aspect's notes: a task's own tab opens
+# the task's page, an aspect's tab that aspect's. A page that does not exist yet
+# is created with its two headings. Intended to be launched in a floating pane
+# via the `Alt i` keybind in dotfiles/zellij/config.kdl.
+#
+# `zj-understanding path <tab name> <dir>` prints the page's path for a tab of
+# the session whose task `<dir>` lies in, and creates nothing.
+
+set -uo pipefail
+
+NOTES_BASE="$HOME/fun_repos/hobby-mimisbrunnr/notes"
+
+die() {
+    printf 'zj-understanding: %s\n' "$1" >&2
+    printf 'press any key to close\n' >&2
+    read -rsn1 || true
+    exit 1
+}
+
+task_of() {
+    local dir="$1" rel
+    case "$dir" in
+        "$HOME/fun_worktrees"/*/*/*) rel=${dir#"$HOME/fun_worktrees"/} ;;
+        "$HOME/fun_aspects"/*/*/*) rel=${dir#"$HOME/fun_aspects"/} ;;
+        *) return 1 ;;
+    esac
+    printf '%s\n' "$(cut -d/ -f1-3 <<<"$rel")"
+}
+
+aspect_of_tab() {
+    sed -E 's/^(● |○ )//; s/ · .*$//' <<<"$1"
+}
+
+page_path() {
+    local tab="$1" dir="$2" task aspect
+    task=$(task_of "$dir") || return 1
+    aspect=$(aspect_of_tab "$tab")
+    if [[ -n "$aspect" && -f "$NOTES_BASE/$task/aspects/$aspect/aspect.json" ]]; then
+        printf '%s\n' "$NOTES_BASE/$task/aspects/$aspect/understanding.md"
+    else
+        printf '%s\n' "$NOTES_BASE/$task/understanding.md"
+    fi
+}
+
+session_dirs() {
+    printf '%s\n' "$PWD"
+    zellij action dump-layout 2>/dev/null \
+        | sed -n 's/^[[:space:]]*cwd "\(.*\)"[[:space:]]*$/\1/p; s/^.*[[:space:]]cwd="\(\/[^"]*\)".*$/\1/p'
+}
+
+create_page() {
+    local page="$1" task aspect title
+    task=$(basename "$(dirname "$page")")
+    title="$task — Understanding"
+    if [[ "$(basename "$(dirname "$(dirname "$page")")")" == "aspects" ]]; then
+        aspect=$task
+        task=$(basename "$(dirname "$(dirname "$(dirname "$page")")")")
+        title="$task — Understanding: $aspect"
+    fi
+    mkdir -p "$(dirname "$page")" || return 1
+    printf -- '---\ntitle: "%s"\ncreated: %s\ntags:\n  - understanding\n---\n\n## Now\n\n## Afterwards\n' \
+        "$title" "$(date +%Y-%m-%d)" >"$page"
+}
+
+if [[ "${1:-}" == "path" ]]; then
+    page_path "${2:-}" "${3:-}" || exit 1
+    exit 0
+fi
+
+tab=$(zellij action current-tab-info 2>/dev/null | sed -n 's/^name: //p')
+[[ -n "$tab" ]] || die "not inside a zellij session"
+
+page=""
+while IFS= read -r dir; do
+    page=$(page_path "$tab" "$dir") && break
+    page=""
+done < <(session_dirs)
+[[ -n "$page" ]] || die "this session belongs to no hobby task"
+
+[[ -f "$page" ]] || create_page "$page" || die "could not create $page"
+exec hx "$page"

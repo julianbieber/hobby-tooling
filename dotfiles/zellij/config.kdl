@@ -193,6 +193,14 @@ keybinds clear-defaults=true {
             };
             SwitchToMode "Normal";
         }
+        // Open the understanding page of the focused tab's aspect in Helix.
+        bind "Alt i" {
+            Run "zj-understanding" {
+                floating true
+                close_on_exit true
+            };
+            SwitchToMode "Normal";
+        }
     }
     shared_except "normal" "locked" {
         bind "Enter" "Esc" { SwitchToMode "Normal"; }

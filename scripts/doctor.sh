@@ -105,6 +105,7 @@ for f in "config.kdl" "layouts/hobby-dev.kdl" "layouts/hobby-claude.kdl"; do
     fi
 done
 for pair in "bin/zj-notes:$HOME/.local/bin/zj-notes" \
+            "bin/zj-understanding:$HOME/.local/bin/zj-understanding" \
             "dotfiles/zellij/layouts/notes-task.kdl:$ZJ/layouts/notes-task.kdl" \
             "dotfiles/zellij/layouts/hlib.kdl:$ZJ/layouts/hlib.kdl"; do
     src="$HERE/../${pair%%:*}"
@@ -188,7 +189,7 @@ echo ""
 echo "MCP servers"
 n_mcp=$(CLAUDE_CONFIG_DIR="$CFG" claude mcp list 2>/dev/null | grep -c 'Connected' || true)
 [ "${n_mcp:-0}" -gt 0 ] && ok "$n_mcp connected" || warn "none connected" "just install-mcps"
-if command -v hmail >/dev/null 2>&1; then ok "hmail on PATH (session mail)"; else bad "hmail not on PATH (task-build waits and messages through it)" "just install-mcps"; fi
+if command -v hmail >/dev/null 2>&1; then ok "hmail on PATH (session mail)"; else bad "hmail not on PATH (the stage skills wait and message through it)" "just install-mcps"; fi
 
 echo ""
 echo "Vibe"
