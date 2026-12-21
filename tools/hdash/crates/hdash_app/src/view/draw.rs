@@ -647,7 +647,10 @@ impl DashView {
             meta.push(text(item.task_name(), Style::default()));
         }
         if let Some(phase) = &task.phase {
-            meta.push(text(&format!("· {phase}"), phase_style(phase)));
+            meta.push(text(
+                &format!("· {phase}"),
+                phase_style(task.waiting_on.is_some()),
+            ));
         }
         if let Some(reason) = task.block.as_ref().and_then(|b| b.reason.as_ref()) {
             meta.push(text(&format!("· {reason}"), Style::default().fg(DIM)));
@@ -691,7 +694,10 @@ impl DashView {
             for aspect in &task.aspects {
                 let mut items = vec![aspect_line(&task.id, aspect)];
                 if let Some(phase) = &aspect.phase {
-                    items.push(text(&format!("· {phase}"), phase_style(phase)));
+                    items.push(text(
+                        &format!("· {phase}"),
+                        phase_style(aspect.waiting_on.is_some()),
+                    ));
                 }
                 if let Some(pr) = &aspect.pr {
                     items.push(pr_chip(&task.id, pr));
@@ -845,12 +851,8 @@ fn repo_chip(repo: &Repo) -> Item_ {
     }
 }
 
-fn phase_style(phase: &str) -> Style {
-    let color = if phase.starts_with("await-") {
-        AMBER
-    } else {
-        DIM
-    };
+fn phase_style(waits_on_me: bool) -> Style {
+    let color = if waits_on_me { AMBER } else { DIM };
     Style::default().fg(color)
 }
 
