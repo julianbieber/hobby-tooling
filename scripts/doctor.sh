@@ -20,6 +20,7 @@ echo "Account isolation"
 [ -d "$CFG" ] && ok "config dir $CFG" || bad "config dir missing" "just bootstrap-config"
 [ -e "$CFG/settings.json" ] && ok "settings.json linked" || bad "settings.json not linked" "just bootstrap-config"
 [ -e "$CFG/CLAUDE.md" ] && ok "account CLAUDE.md linked" || bad "account CLAUDE.md not linked" "just bootstrap-config"
+if [ -e "$HOME/fun_worktrees/AGENTS.md" ]; then ok "worktree AGENTS.md linked"; else bad "worktree AGENTS.md not linked" "just install-claude-md"; fi
 if [ -f "$CFG/.credentials.json" ]; then
     ok "logged in to the private account"
 else
@@ -201,6 +202,16 @@ else
     else
         bad "$VIBE_DIR/hooks.toml is not this repo's" "just install-vibe"
     fi
+    if [ -h "$VIBE_DIR/AGENTS.md" ] && [ "$(readlink -f "$VIBE_DIR/AGENTS.md")" = "$(readlink -f "$HERE/../dotfiles/claude-md/hobby.CLAUDE.md")" ]; then
+        ok "global hobby rules linked"
+    else
+        bad "$VIBE_DIR/AGENTS.md is not the hobby rules" "just install-vibe"
+    fi
+    vtrust_missing=()
+    for t in "$HOME/fun_worktrees" "$HOME/fun_aspects" "$HOME/fun_repos"; do
+        sed -n '/^trusted/,/\]/p' "$VIBE_DIR/trusted_folders.toml" 2>/dev/null | grep -qF "\"$(readlink -m "$t")\"" || vtrust_missing+=("$t")
+    done
+    [ "${#vtrust_missing[@]}" -eq 0 ] && ok "hobby trees trusted" || bad "not trusted: ${vtrust_missing[*]}" "just install-vibe"
     n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract|session-mail)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
     [ "${n_vmcp:-0}" -eq 4 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/4 hobby MCP servers in config.toml" "just install-mcps install-vibe"
     vsk_missing=() vsk_foreign=()

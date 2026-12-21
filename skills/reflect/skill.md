@@ -55,7 +55,7 @@ For each approved item:
   entries with pattern, cause, action, and any open recommendations.
 - **Reusable tools**: Add a script to `~/fun_repos/hobby-tooling/scripts/` or
   a crate under `~/fun_repos/hobby-tooling/tools/{name}/`, following that
-  repo's `CLAUDE.md` conventions (every tool a folder with a `README.md`).
+  repo's `AGENTS.md` conventions (every tool a folder with a `README.md`).
 - **Action items**: Add to the Action Items checklist in
   `~/.claude-hobby/context/known-issues.md`.
 - **Stubs**: Delete with `rm`.

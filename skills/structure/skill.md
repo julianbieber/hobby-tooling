@@ -91,7 +91,7 @@ change that made it.
 For a repo with no file. **Do not generate the standards from the metric list** —
 that produces a file nobody believes, stating rules the project never agreed to.
 
-1. Read the repo: its `CLAUDE.md`, its module layout, what it is for.
+1. Read the repo: its `AGENTS.md` or `CLAUDE.md`, its module layout, what it is for.
 2. Propose the standards *this* project actually holds, prose first, and say for
    each what goes wrong without it. A rule you cannot argue for is a rule to drop.
 3. Only then pick a `check:` from the grammar's metric list for the ones that are

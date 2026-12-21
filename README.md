@@ -59,7 +59,7 @@ in a hobby session and the work ones otherwise.
 **The MCP servers** don't. `just-mcp`, `lsp-mcp`, `tree-extract` and `session-mail` are in
 `mcps/`, so `just install-mcps` builds and registers them rather than skipping the
 missing binaries by name. The work-only servers (db, jira, experts) are deliberately
-absent — see `CLAUDE.md` for why each one doesn't apply here.
+absent — see `AGENTS.md` for why each one doesn't apply here.
 
 The two vendored sets differ in one respect, on purpose:
 

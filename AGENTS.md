@@ -32,7 +32,7 @@ dotfiles/
   nushell/{hwt.nu, hcdev.nu}          # symlinked into ~/.config/nushell/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
   leftwm/forest/                      # the leftwm theme, linked as ~/.config/leftwm/themes/current
-  claude-md/                          # symlinked into ~/.claude-hobby/ and ~/fun_worktrees/
+  claude-md/                          # symlinked into ~/.claude-hobby/, ~/.vibe/ and ~/fun_worktrees/
 bin/{chobby, happ, hx-claude, zj-notes}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/ and ~/.vibe/skills/
@@ -223,7 +223,7 @@ worktree next is an editor or a Claude session, and neither expects to arrive
 mid-rebase.
 
 **Stashes remain out of scope.** They cannot be pushed at all, so no amount of
-tooling reaches them, and `CLAUDE.md` already treats the shared stash stack as a
+tooling reaches them, and the global hobby rules already treat the shared stash stack as a
 hazard rather than a place to keep things. Uncommitted work in a worktree is now
 covered by the wip commit; in a main checkout it is reported and left alone.
 
@@ -606,6 +606,22 @@ wrapper like `chobby` and no second `$VIBE_HOME`. `just install-vibe` points its
 editing `config.toml` in place with Vibe's own tomlkit, and links its `hooks.toml`. It also turns
 off `include_commit_signature`, which has Vibe sign commits as co-author.
 
+**Both agents read one instruction file per project, `AGENTS.md`**
+(`notes/hobby-tooling/llm_workflow/vibe/business-context.md`, `## agents-md-migration`).
+Vibe reads no `CLAUDE.md`, and Claude by default reads `AGENTS.md` only where no
+`CLAUDE.md` lies in or above the directory, which `~/CLAUDE.md` rules out for every hobby
+repo. So `hobby.settings.json` sets `instructionFiles` to `claude-md-and-agents-md`. The
+worktree rules are linked as `~/fun_worktrees/AGENTS.md` for the same reason. The global
+rules stay `~/.claude-hobby/CLAUDE.md` for Claude, and `just install-vibe` links the same
+file as `~/.vibe/AGENTS.md`.
+
+Vibe ignores the `AGENTS.md` of a folder it does not trust, and stops at a prompt there
+before `/task-pickup` runs. `just install-vibe` therefore trusts `~/fun_worktrees`,
+`~/fun_aspects` and `~/fun_repos`
+(`notes/hobby-tooling/llm_workflow/agents_md/business-context.md`, `## vibe-trust`), which
+covers everything below them. The price is that any clone there is trusted unseen, its own
+`.vibe/` config and hooks included.
+
 **There is one copy of each skill** (`## vibe-skills-scope`). Both homes link to the same
 `skill.md`, so:
 
@@ -782,7 +798,7 @@ highlights only partly until it is ported from the work `tree-sitter-mml`.
 `structure.hstruct` at its root — or at each crate root in a workspace — and
 `just structure` checks every repo that has one.
 
-**It exists because the `CLAUDE.md` files are descriptive and nothing was
+**It exists because the instruction files are descriptive and nothing was
 prescriptive.** `wusel`'s is 1383 lines narrating how the world generator and
 the market work; the section saying how to write new code is ten lines at the
 bottom. The standards that keep a repo maintainable and performant were written
@@ -944,7 +960,7 @@ than pending work:
 - `db-mcp` and `jira-mcp` speak to work systems. Hobby projects have no databases,
   and issues are `issue.md` files in the notes.
 - `experts-mcp` assumes a repo level *below* the task, which this layout does not
-  have — the same reason `CLAUDE.md` gives for there being no experts at all.
+  have — the same reason this file gives for there being no experts at all.
 - `constellation-mcp` is not mine and is work-specific besides.
 
 `tree-extract` is the one crate with a path dependency: it reuses the Helix language

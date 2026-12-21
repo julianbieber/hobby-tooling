@@ -81,7 +81,7 @@ pub fn first_page(map: &Map) -> String {
     format!(
         "This map has no pages yet. Write its first one, the page a person starts from who has \
 never seen this code. Read enough of the code first to say what its parts are and what happens \
-when it runs; README and CLAUDE.md files help, but where they disagree with the code, the code is \
+when it runs; README, AGENTS.md and CLAUDE.md files help, but where they disagree with the code, the code is \
 right.
 
 It covers, in this order:
