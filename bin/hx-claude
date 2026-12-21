@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# $EDITOR wrapper for Claude Code's ctrl-g.
+# $EDITOR wrapper for ctrl-g in Claude Code and Mistral Vibe.
 #
 # ctrl-g opens $EDITOR on a temp file holding the prompt buffer. This opens that
 # buffer in Helix with the current session's conversation beside it in a vsplit,
 # so the conversation is readable while writing the next prompt.
 #
-# The conversation is written by hooks/claude-conversation/hook.sh on every Stop
-# and PostToolUse. The key derivation below MUST stay identical to that script's:
-# the file path is the only thing connecting the two.
+# The conversation is written by hooks/claude-conversation/hook.sh, under either
+# agent, after every tool call and turn. The key derivation below MUST stay
+# identical to that script's: the file path is the only thing connecting the two.
 #
 # Keeps the upstream name on purpose. $EDITOR is one variable shared by both
 # accounts, so a hobby-prefixed second name could not isolate anything — it would

@@ -613,8 +613,8 @@ Vibe hook payload into Claude's shape, runs the named hook, and turns its answer
 `task-context`, `tool-audit`, `mise-guard` and `track-pr` run unchanged under Vibe and
 learn the agent only from `HOBBY_AGENT=vibe`. A Vibe session's process is `vibe-rs`; the
 session-state record carries `agent`. Claude's `PermissionRequest` has no Vibe event, so
-`edit-before-execute` does not run there; the ctrl-g conversation view under Vibe is the
-`vibe-ctrl-g` aspect.
+`edit-before-execute` does not run there. `claude-conversation` reads Vibe's payload itself,
+because it needs `post_llm`, which has no Claude counterpart.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 
@@ -1249,7 +1249,7 @@ repo owns is a gap, not a pass.
 
 ## The conversation under ctrl-g
 
-**ctrl-g** in Claude Code opens `$EDITOR` on the prompt buffer. Here that shows
+**ctrl-g** in Claude Code or Vibe opens `$EDITOR` on the prompt buffer. Here that shows
 the conversation so far beside it, so the context is readable while writing the
 next prompt. Two pieces, and they only work as a pair:
 
@@ -1264,6 +1264,12 @@ separates a task's tab from its aspects' tabs, which share the session
 name. **The key derivation is duplicated in
 both scripts and must stay identical** — diverge and each silently uses a
 different file.
+
+Under Vibe the hook keeps its own log of the hook payloads
+(`/tmp/vibe-conversation-<session id>.jsonl`) and renders that, rather than reading Vibe's
+session store, whose format is undocumented
+(`notes/hobby-tooling/llm_workflow/vibe/business-context.md`,
+`## vibe-conversation-source-revised`).
 
 This is not about the zellij layout. The `editor` pane stays a plain shell; the
 conversation view is a ctrl-g thing, transient, and gone when you close it.
