@@ -91,7 +91,7 @@ def hcdev-find-task [task_name: string, project?: string, topic?: string] {
     let found = (hcdev-match-task $task_name $project $topic)
     if $found == null { return null }
     if not $found.present {
-        error make { msg: $"Task '($found.project)/($found.topic)/($found.task)' is not checked out — run 'hwt restore ($found.task)'" }
+        error make { msg: $"Task '($found.project)/($found.topic)/($found.task)' is not checked out — run 'hwt restore ($found.task) -p ($found.project)'" }
     }
     $found
 }
@@ -814,7 +814,7 @@ export def --env "hcdev code" [] {
     let ctx = (hcdev-task-context)
     let wt = ($WORKTREE_BASE | path join $ctx.project $ctx.topic $ctx.task)
     if not ($wt | path exists) {
-        error make { msg: $"No worktree for ($ctx.project)/($ctx.topic)/($ctx.task) — 'hwt restore ($ctx.task)' re-creates it" }
+        error make { msg: $"No worktree for ($ctx.project)/($ctx.topic)/($ctx.task) — 'hwt restore ($ctx.task) -p ($ctx.project)' re-creates it" }
     }
     cd $wt
 }

@@ -52,8 +52,8 @@ export def main [] {
     print "  hwt orphans                                    Worktrees with no task.json"
     print "  hwt rm <task> [-p <proj>] [-f]                 Remove worktree (keeps notes)"
     print "  hwt sweep [-n]                                 zclean, then remove every done task's worktree"
-    print "  hwt restore <task>                             Re-create a removed worktree"
-    print "  hwt forget <task> [-a]                         Purge task metadata (-a: whole notes dir)"
+    print "  hwt restore <task> [-p <proj>] [-t <topic>]    Re-create a removed worktree"
+    print "  hwt forget <task> [-p <proj>] [-t <topic>] [-a]  Purge task metadata (-a: whole notes dir)"
     print "  hwt done [task] [--dropped] [-f] / undone [task]  Mark task done (PRs merged) or dropped / active"
     print "  hwt block [-u <date>] [-r <reason>] [--pr <url>] [--task <t>] [-p <proj>]  Mark a task blocked"
     print "  hwt unblock [--task <t>] [-p <proj>]           Unblock a task"
@@ -386,7 +386,7 @@ def find-task [task_name: string, project?: string] {
     let found = (match-task $pool $task_name "narrow it with -p <project>, or give the full task name")
     if $found == null { return null }
     if not $found.present {
-        error make { msg: $"Task '($found.project)/($found.topic)/($found.task)' is not checked out — run 'hwt restore ($found.task)'" }
+        error make { msg: $"Task '($found.project)/($found.topic)/($found.task)' is not checked out — run 'hwt restore ($found.task) -p ($found.project)'" }
     }
     $found
 }
@@ -396,12 +396,21 @@ def find-known-task [task_name: string, project?: string] {
     match-task $pool $task_name "narrow it with -p <project>, or give the full task name"
 }
 
-def find-task-in-notes [task_name: string] {
-    match-task (known-tasks) $task_name "give the full task name"
+def find-task-in-notes [task_name: string, project?: string, topic?: string] {
+    let pool = (known-tasks
+        | where {|t| ($project == null) or ($t.project == $project) }
+        | where {|t| ($topic == null) or ($t.topic == $topic) })
+    match-task $pool $task_name "narrow it with -p <project> or -t <topic>, or give the full task name"
 }
 
-def notes-task-completions [] {
-    known-tasks | each {|t|
+def notes-task-completions [context?: string] {
+    let project = if $context != null { flag-from-context $context ["--project" "-p"] } else { null }
+    let topic = if $context != null { flag-from-context $context ["--topic" "-t"] } else { null }
+
+    known-tasks
+    | where {|t| ($project == null) or ($t.project == $project) }
+    | where {|t| ($topic == null) or ($t.topic == $topic) }
+    | each {|t|
         let done = $t.done
         let suffix = if $t.present { (if $done { " [done]" } else { "" }) } else { " [removed]" }
         {
@@ -1122,7 +1131,7 @@ export def "hwt rm" [
     }
 
     remove-task-worktree $found $force
-    print $"Kept notes. 'hwt restore ($found.task)' re-creates it; 'hwt forget ($found.task)' purges the metadata."
+    print $"Kept notes. 'hwt restore ($found.task) -p ($found.project)' re-creates it; 'hwt forget ($found.task) -p ($found.project)' purges the metadata."
 }
 
 # Remove the worktree, and the aspect worktrees, of every task marked done; the
@@ -1204,9 +1213,11 @@ def sweep-blockers [t: record, here: string] {
 # with contents that is not a worktree, and a branch checked out elsewhere, raise.
 export def --env "hwt restore" [
     task: string@notes-task-completions   # Task to restore (from the notes tree)
+    --project (-p): string@project-completions  # Disambiguate across projects
+    --topic (-t): string@topic-completions      # Disambiguate across topics
     --no-cd                               # Don't cd into the restored worktree
 ] {
-    let found = find-task-in-notes $task
+    let found = find-task-in-notes $task $project $topic
     if $found == null {
         error make { msg: $"No notes directory found for '($task)' under ($NOTES_BASE)" }
     }
@@ -1238,14 +1249,16 @@ export def --env "hwt restore" [
 # (journals and prs.json stay). With --all, removes the whole notes task dir.
 export def "hwt forget" [
     task: string@notes-task-completions   # Task to forget
+    --project (-p): string@project-completions  # Disambiguate across projects
+    --topic (-t): string@topic-completions      # Disambiguate across topics
     --all (-a)                            # Also delete the notes task directory
 ] {
-    let found = find-task-in-notes $task
+    let found = find-task-in-notes $task $project $topic
     if $found == null {
         error make { msg: $"No notes directory found for '($task)' under ($NOTES_BASE)" }
     }
     if $found.present {
-        print $"Warning: worktree still exists at ($found.path). Run 'hwt rm ($found.task)' first if you meant to remove it."
+        print $"Warning: worktree still exists at ($found.path). Run 'hwt rm ($found.task) -p ($found.project)' first if you meant to remove it."
     }
     let notes_dir = ($NOTES_BASE | path join $found.project $found.topic $found.task)
     if $all {
