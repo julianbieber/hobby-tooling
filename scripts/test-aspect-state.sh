@@ -124,6 +124,47 @@ check "a Vibe aspect tab starts vibe with /task-pickup" "$(agent_args vibe 'hcde
 check "a Vibe task session runs vibe in every tab, as Claude's does" "$(agent_args vibe 'hcdev-task-layout parent [{name: a, dir: /tmp}] editor vibe')" ,/task-pickup
 check "a Vibe session runs no chobby" "$(agent_args chobby 'hcdev-task-layout parent [{name: a, dir: /tmp}] editor vibe')" ""
 
+hwt 'hwt aspect new second --kind code --goal g --after code-one --task parent --project p' >/dev/null
+check "aspect new records what the aspect follows" "$(jaq -c '.after' "$TASK_NOTES/aspects/second/aspect.json")" '["code-one"]'
+check "aspect list shows what an aspect follows" "$(hwt 'hwt aspect list --task parent --project p | where name == second | get 0.after.0')" code-one
+hwt 'hwt aspect new third --after nope --task parent --project p' >/dev/null 2>&1
+check "aspect new refuses to follow an aspect the task does not have" "$(test -e "$TASK_NOTES/aspects/third" && echo created || echo refused)" refused
+rm -rf "$TASK_NOTES/aspects/second"
+
+here() { (cd "$1" && hwt "hwt aspect here | get $2"); }
+aspect_json '{"kind":"code","state":"active","base":"dev","after":["x"]}'
+check "a task worktree is the task's unnamed aspect, recorded in the task's notes" "$(here "$HOME/fun_worktrees/p/t/parent" record)" "$TASK_NOTES"
+check "an aspect worktree's record is the aspect's notes dir" "$(here "$ASPECT_WT" record)" "$ASPECT"
+check "an aspect's base is the one it names" "$(here "$ASPECT_WT" base)" dev
+check "an aspect with no brief.md has no brief" "$(here "$ASPECT_WT" 'brief | to json')" null
+(cd "$ASPECT_WT" && hwt "hwt aspect stage frame --waiting-on 'answer round 1'" >/dev/null)
+since=$(jaq -r '.phase_since' "$ASPECT/build-task.json")
+check "aspect stage writes the stage and what it waits on" "$(jaq -r '.phase + " / " + .waiting_on' "$ASPECT/build-task.json")" "frame / answer round 1"
+jaq '.todo = [{"text":"a","status":"pending"}]' "$ASPECT/build-task.json" > "$SANDBOX/rec" && mv "$SANDBOX/rec" "$ASPECT/build-task.json"
+(cd "$ASPECT_WT" && hwt "hwt aspect stage frame" >/dev/null)
+check "aspect stage clears the wait, keeps the other keys and the time the stage began" "$(jaq -r '(.waiting_on | tostring) + " " + .todo[0].text + " " + (.phase_since == $s | tostring)' --arg s "$since" "$ASPECT/build-task.json")" "null a true"
+rm -f "$ASPECT/build-task.json"
+
+aspect_json '{"kind":"code","state":"active"}'
+check "an aspect's tab opens that aspect's understanding page" "$("$REPO/bin/zj-understanding" path '○ code-one · frame' "$HOME/fun_worktrees/p/t/parent")" "$ASPECT/understanding.md"
+check "the task's own tab opens the task's understanding page" "$("$REPO/bin/zj-understanding" path 'parent · land' "$ASPECT_WT/src")" "$TASK_NOTES/understanding.md"
+
+mkdir -p "$HOME/.config/nushell"
+ln -s "$REPO/dotfiles/nushell/hwt.nu" "$HOME/.config/nushell/hwt.nu"
+ln -s "$REPO/dotfiles/nushell/hcdev.nu" "$HOME/.config/nushell/hcdev.nu"
+track_pr() { printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --draft"},"tool_response":{"stdout":"https://github.com/o/r/pull/9"},"cwd":"%s"}' "$1" | "$REPO/hooks/track-pr/hook.sh"; }
+echo OPEN > "$SANDBOX/gh-state"
+hwt 'hwt unblock --task follow --project other' >/dev/null
+aspect_json '{"kind":"code","state":"active","blocks":["other/follow"]}'
+track_pr "$ASPECT_WT"
+check "a PR opened in an aspect worktree is recorded in its aspect.json" "$(jaq -r '.state + " " + .pr' "$ASPECT/aspect.json")" "pr https://github.com/o/r/pull/9"
+check "a PR opened in an aspect worktree blocks the tasks waiting on the aspect" "$(jaq -r '.blocked.pr' "$FOLLOW/task.json")" https://github.com/o/r/pull/9
+rm -f "$TASK_NOTES/prs.json"
+track_pr "$HOME/fun_worktrees/p/t/parent"
+check "a PR opened in a task worktree is recorded in prs.json" "$(jaq -r '.[0].url' "$TASK_NOTES/prs.json")" https://github.com/o/r/pull/9
+rm -f "$TASK_NOTES/prs.json"
+hwt 'hwt unblock --task follow --project other' >/dev/null
+
 hook_out() { printf '{"cwd":"%s"}' "$HOME/fun_worktrees/p/t/parent" | "$REPO/hooks/task-context/hook.sh"; }
 case "$(hook_out)" in
     *"hwt aspect list"*) r=yes ;;

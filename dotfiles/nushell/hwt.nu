@@ -718,16 +718,20 @@ def default-base-ref [repo: path] {
 # seeded from `--goal` when none exists. Nothing is checked out and nothing is
 # opened — `hwt aspect start` does both, now or later in the task. `--base`
 # names the branch the aspect is cut from and its PR targets; without it, the
-# repo's default branch. The task is the current directory's — a task or aspect
+# repo's default branch. `--after` names the aspects of the same task this one
+# follows, comma-separated: it is recorded as `after`, for the aspect's own
+# session to wait on, and replaces an earlier list. The task is the current directory's — a task or aspect
 # worktree — unless `--task` names it. Idempotent: an existing aspect keeps its
 # notes and its kind, and a closed one goes back to `open`. Returns the aspect's
 # notes dir. Errors on a name that is not a lowercase slug, a kind other than
-# `research` or `code`, or an unknown task.
+# `research` or `code`, an `--after` naming itself or no aspect of the task, or
+# an unknown task.
 export def "hwt aspect new" [
     name: string                                 # Aspect name, a lowercase slug
     --goal (-g): string                          # The question or goal, seeds brief.md
     --kind (-k): string = "research"             # research (answer into findings.md) or code (merged PR)
     --base (-b): string                          # Branch to cut from and target (default: the default branch)
+    --after (-a): string                         # Aspects this one follows, comma-separated
     --task: string@task-completions              # Parent task (defaults to the current directory's)
     --project (-p): string@project-completions   # Disambiguate the task across projects
 ] {
@@ -741,6 +745,15 @@ export def "hwt aspect new" [
         error make { msg: $"Aspect kind '($kind)' is neither research nor code" }
     }
     let parent = (aspect-parent $task $project)
+    let follows = ($after | default "" | split row "," | str trim | where {|a| $a != "" })
+    for a in $follows {
+        if $a == $name {
+            error make { msg: $"Aspect ($name) cannot follow itself" }
+        }
+        if not (aspect-meta-path $parent $a | path exists) {
+            error make { msg: $"Task ($parent.task) has no aspect '($a)' for ($name) to follow" }
+        }
+    }
     let notes = (hcdev-aspect-notes $parent.project $parent.topic $parent.task $name)
     mkdir $notes
     let meta_file = ($notes | path join "aspect.json")
@@ -751,12 +764,16 @@ export def "hwt aspect new" [
             $meta | upsert state "open" | to json --indent 2 | save -f $meta_file
             print $"Reopened aspect ($name)"
         }
+        if $after != null {
+            open --raw $meta_file | from json | upsert after $follows | to json --indent 2 | save -f $meta_file
+        }
     } else {
         {
             kind: $kind
             state: "open"
             goal: ($goal | default "")
             base: $base
+            after: $follows
             branch: $"($parent.task)@($name)"
             created: $today
         } | to json --indent 2 | save -f $meta_file
@@ -837,7 +854,7 @@ export def "hwt aspect start" [
     $dir
 }
 
-# The aspects of a task, as [{name, kind, state, goal, base, created,
+# The aspects of a task, as [{name, kind, state, goal, base, after, created,
 # present}] — `present` is whether its worktree is checked out. The task is the
 # current directory's unless `--task` names it. An unreadable `aspect.json`
 # lists with state `unreadable` rather than being skipped.
@@ -858,6 +875,7 @@ export def "hwt aspect list" [
             state: $state
             goal: ($meta.goal? | default "")
             base: ($meta.base? | default null)
+            after: ($meta.after? | default [])
             created: ($meta.created? | default "")
             present: ((hcdev-aspect-worktree $parent.project $parent.topic $parent.task $name) | path exists)
             outcome: ($meta.outcome? | default "")
@@ -895,6 +913,72 @@ export def "hwt aspect close" [
     }
     open --raw $meta_file | from json | upsert state "closed" | to json --indent 2 | save -f $meta_file
     print $"Closed aspect ($parent.task)/($name); notes kept"
+}
+
+def default-branch-name [repo: path] {
+    let remote = (["main" "master"] | where {|c| ref-exists $repo $"refs/remotes/origin/($c)" } | get -o 0)
+    if $remote != null { return $remote }
+    ["main" "master"] | where {|c| ref-exists $repo $"refs/heads/($c)" } | get -o 0
+}
+
+# The aspect the current directory belongs to, as {project, topic, task, name,
+# kind, state, base, after, worktree, record, task_notes, brief}. In a task
+# worktree it is the task's own, unnamed aspect: `name` and `state` are null,
+# `kind` is `code`, and `record` is the task's notes dir, where its `brief` is
+# `issue.md`. In an aspect worktree `record` is the aspect's notes dir and
+# `brief` its `brief.md`. `record` is where the aspect's `build-task.json` and
+# the files its stages write live. `brief` is null when the file does not
+# exist, and `base` — the branch the work is cut from and its PR targets — is
+# null when the project's main checkout has neither `main` nor `master`.
+# Errors outside a task or aspect worktree.
+export def "hwt aspect here" [] {
+    let of_aspect = (hcdev-aspect-of-path (pwd))
+    let parent = (aspect-parent)
+    let task_notes = ($NOTES_BASE | path join $parent.project $parent.topic $parent.task)
+    let main_repo = ($PROJECTS_BASE | path join $parent.project)
+    let named = ($of_aspect != null)
+    let record = if $named { hcdev-aspect-notes $parent.project $parent.topic $parent.task $of_aspect.name } else { $task_notes }
+    let meta = if $named { try { open --raw ($record | path join "aspect.json") | from json } catch { {} } } else { {} }
+    let brief = ($record | path join (if $named { "brief.md" } else { "issue.md" }))
+    {
+        project: $parent.project
+        topic: $parent.topic
+        task: $parent.task
+        name: (if $named { $of_aspect.name } else { null })
+        kind: (if $named { $meta.kind? | default "research" } else { "code" })
+        state: (if $named { $meta.state? | default "open" } else { null })
+        base: ($meta.base? | default (default-branch-name $main_repo))
+        after: ($meta.after? | default [])
+        worktree: (if $named { hcdev-aspect-worktree $parent.project $parent.topic $parent.task $of_aspect.name } else { $parent.path })
+        record: $record
+        task_notes: $task_notes
+        brief: (if ($brief | path exists) { $brief } else { null })
+    }
+}
+
+# Move the current directory's aspect to stage `phase`: writes `phase`,
+# `waiting_on` and `written` into the `build-task.json` of its record dir,
+# creating the file when it is missing and keeping every other key.
+# `phase_since` moves only when `phase` changes. Without `--waiting-on`,
+# `waiting_on` is cleared. Errors outside a task or aspect worktree.
+export def "hwt aspect stage" [
+    phase: string                # The stage the aspect is in from now on
+    --waiting-on (-w): string    # What the aspect waits for me to decide or do
+] {
+    let here = (hwt aspect here)
+    mkdir $here.record
+    let file = ($here.record | path join "build-task.json")
+    let old = (try { open --raw $file | from json } catch { {} })
+    let now = (date now | format date "%+")
+    let since = if ($old.phase? == $phase) and ($old.phase_since? != null) { $old.phase_since } else { $now }
+    $old
+    | upsert phase $phase
+    | upsert phase_since $since
+    | upsert waiting_on $waiting_on
+    | upsert written $now
+    | to json --indent 2
+    | save -f $file
+    print $"($here.task)(if $here.name != null { $'/($here.name)' } else { '' }): ($phase)(if $waiting_on != null { $' — waiting on ($waiting_on)' } else { '' })"
 }
 
 def pr-owning-tasks [url: string] {
