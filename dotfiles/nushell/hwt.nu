@@ -725,6 +725,9 @@ export def "hwt aspect new" [
     if not ($name =~ '^[a-z0-9][a-z0-9_-]*$') {
         error make { msg: $"Aspect name '($name)' must be a lowercase slug: a-z, 0-9, '-' and '_'" }
     }
+    if $name == "main" {
+        error make { msg: "Aspect name 'main' is taken: it is the mail name of the task's own session" }
+    }
     if $kind not-in ["research" "code"] {
         error make { msg: $"Aspect kind '($kind)' is neither research nor code" }
     }
