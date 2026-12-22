@@ -46,7 +46,7 @@ mcps/session-mail/                    # mail between a task's sessions: MCP serv
 tools/hdash/                          # the work dashboard and htab, the Claude-mode overview pane (ratatui)
 tools/hatlas/                         # a Bevy app's linked HTML atlas, from rustdoc JSON
 tools/{hresearch, hlib}/              # the research CLI and its lib, and the research library TUI
-tools/hmap/                           # repo maps: pages with diagrams, code links into hx, concepts Claude expands
+tools/hmap/                           # repo maps: pages with diagrams, code links into hx, concepts Claude expands; `hmap list` manages a directory of them
 ```
 
 ## An issue is a notes file, because these repos have one author
@@ -371,6 +371,10 @@ its checks are green (`## self-merge-permission`).
 
 The coordinator notes dirs that exist stay as done tasks under the topic
 `coordinator`; nothing reads their `tasks.json` any more.
+
+This is about tasks. The one agent that does run unattended is a refresh from `hmap list`,
+which is given write access to the map alone
+(`notes/hobby-tooling/hmap/orga_tui/business-context.md`, `## refresh-run`).
 
 ### Tasks, aspects and stages
 
