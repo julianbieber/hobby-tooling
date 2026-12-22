@@ -1,6 +1,7 @@
-//! What Claude is told: the rules for writing a page of a map, and the requests for a
-//! first page and for one more about a concept.
+//! What the agent is told: the rules for writing a page of a map, and the requests for
+//! writing pages and for bringing them up to date.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::map::{INDEX, Map};
@@ -52,6 +53,7 @@ impl Request {
              \n\
              expands: {expands}\n\
              request: {request}\n\
+             {commit}\
              \n\
              Change no other page.",
             concept = self.concept,
@@ -59,6 +61,11 @@ impl Request {
             file = map.location.join(format!("{}.md", self.name)).display(),
             expands = quoted(&format!("{}.md#{}", self.from, self.concept)),
             request = quoted(&self.details),
+            commit = map
+                .head
+                .as_ref()
+                .map(|head| format!("commit: {head}\n"))
+                .unwrap_or_default(),
         )
     }
 }
@@ -100,9 +107,83 @@ Leave out a section that has nothing to say here. This page may be longer than t
 five screens. Each part can be expanded later, so stay at the level of the whole.
 
 Write it to {file} in one go, with front matter of a `title`, the name of the project, and \
-today's date as `created`. The person is looking at an empty viewer until that file exists.",
+today's date as `created`{commit}. The person is looking at an empty viewer until that file exists.",
         file = map.location.join(format!("{INDEX}.md")).display(),
+        commit = map
+            .head
+            .as_ref()
+            .map(|head| format!(" and `commit: {head}`"))
+            .unwrap_or_default(),
     )
+}
+
+/// The request to bring the pages in `behind` up to date in place, given why each needs it.
+pub fn refresh(map: &Map, behind: &BTreeMap<String, Vec<String>>) -> String {
+    let mut names: Vec<&String> = behind.keys().collect();
+    names.sort_by_key(|name| *name != INDEX);
+    let list: Vec<String> = names
+        .into_iter()
+        .map(|name| {
+            let commit = map.pages.get(name).and_then(|p| p.commit.as_deref());
+            let since = commit.map_or("no commit recorded".to_string(), |c| format!("commit {c}"));
+            let reasons = behind
+                .get(name)
+                .map(|r| shortened(r, 12))
+                .unwrap_or_default();
+            format!("- {name}.md ({since}): {reasons}")
+        })
+        .collect();
+    let (compare, stamp) = match &map.head {
+        Some(head) => (
+            format!(
+                "`git -C {dir} diff <its commit> {head} -- <the files it links to>` shows what \
+changed under a page. Where its commit is missing or unknown, check the whole page against the \
+code.",
+                dir = map.dir.display()
+            ),
+            format!(
+                "\n- Set `commit: {head}` in the front matter of every page listed, also when \
+nothing else in it had to change."
+            ),
+        ),
+        None => (
+            "Check each page against the code.".to_string(),
+            String::new(),
+        ),
+    };
+    format!(
+        "The code moved on since these pages of the repo map were written. Bring them up to date, \
+in this order, each in its own file in {location}:
+
+{list}
+
+{compare}
+
+- Correct what is no longer true, in the text, the diagrams, the tables and the links. Leave \
+every sentence that still holds as it is; do not rewrite a page to improve it.
+- A page describes the code as it is now: never say what changed.
+- index.md also covers what was added: a new part of the program gets its box and its section, a \
+part that is gone loses them. A new file inside a known part usually changes nothing.
+- Keep `title`, `created`, `expands` and `request`. When you rename a heading or a box, change the \
+`expands` of the pages that expand it.
+- Never delete a page. When what it is about is no longer in the code, say so in its first \
+sentence.{stamp}
+
+Create no new page and change no page that is not listed, except for its `expands`. Finish when \
+the checker prints nothing for the pages listed.",
+        location = map.location.display(),
+        list = list.join("\n"),
+    )
+}
+
+/// The first `most` of `reasons` in one line, and how many more there are.
+pub fn shortened(reasons: &[String], most: usize) -> String {
+    let shown: Vec<&str> = reasons.iter().take(most).map(String::as_str).collect();
+    let line = shown.join(", ");
+    match reasons.len() - shown.len() {
+        0 => line,
+        more => format!("{line} and {more} more"),
+    }
 }
 
 /// The standing instructions for the Claude of the map at `location` of `dir`.
@@ -125,6 +206,8 @@ How a page is written:
 - A link to code is [label](path/to/file.rs#Name), the path relative to {dir}. Name is a \
 function, type, constant or module the file declares, never a line number, a method path or a \
 field. Without #Name the link opens the top of the file.
+- `commit` in the front matter is the commit of the code the page was checked against. Take it \
+from the request; the viewer uses it to tell when the page has fallen behind.
 - A link to another page is [[page-name]] or [[page-name|label]].
 - Tables, lists, **bold** and `code` work. HTML does not.
 - A diagram is a fenced block. Each line is a row of boxes, split by `|`; `-` is an empty cell; \
@@ -164,6 +247,39 @@ mod tests {
         assert_eq!(first.name, "world-map-2");
         let second = Request::new(&map, &[first], "index", "World map", "");
         assert_eq!(second.name, "world-map-3");
+    }
+
+    #[test]
+    fn a_refresh_lists_the_index_first_and_names_the_commit_to_record() {
+        let page = Page::parse("a", "---\ncommit: abc\n---\n");
+        let map = Map {
+            pages: BTreeMap::from([("a".to_string(), page)]),
+            head: Some("def".to_string()),
+            ..Map::default()
+        };
+        let why = |reason: &str| vec![reason.to_string()];
+        let behind = BTreeMap::from([
+            ("a".to_string(), why("x.rs changed")),
+            (INDEX.to_string(), why("1 file added")),
+        ]);
+        let message = refresh(&map, &behind);
+        let listed = "- index.md (no commit recorded): 1 file added\n\
+                      - a.md (commit abc): x.rs changed\n";
+        assert!(message.contains(listed));
+        assert!(message.contains("`commit: def`"));
+        assert!(!refresh(&Map::default(), &behind).contains("`commit:"));
+    }
+
+    #[test]
+    fn a_new_page_records_the_commit_it_was_asked_for_at() {
+        let map = Map {
+            head: Some("def".to_string()),
+            ..Map::default()
+        };
+        let message = Request::new(&map, &[], "index", "Cities", "").message(&map);
+        assert!(message.contains("\nrequest: \"\"\ncommit: def\n\n"));
+        assert!(first_page(&map).contains("`commit: def`"));
+        assert!(!first_page(&Map::default()).contains("commit"));
     }
 
     #[test]

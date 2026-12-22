@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::drift;
 use crate::page::{Page, Target};
 
 /// The name of the page a map opens with.
@@ -15,6 +16,10 @@ pub struct Map {
     pub location: PathBuf,
     /// Every page by its file name without `.md`.
     pub pages: BTreeMap<String, Page>,
+    /// The commit checked out in `dir` when the map was read, if there is one.
+    pub head: Option<String>,
+    /// The pages whose code was changed by a commit since they were checked, with why.
+    pub drift: BTreeMap<String, Vec<String>>,
 }
 
 /// A position in a file, line and column counted from 1.
@@ -42,10 +47,17 @@ impl Map {
                 std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             pages.insert(name.to_string(), Page::parse(name, &source));
         }
+        let head = drift::head(dir);
+        let drift = head
+            .as_deref()
+            .map(|head| drift::reasons(dir, location, head, &pages))
+            .unwrap_or_default();
         Ok(Map {
             dir: dir.to_path_buf(),
             location: location.to_path_buf(),
             pages,
+            head,
+            drift,
         })
     }
 
@@ -97,9 +109,29 @@ impl Map {
             .collect()
     }
 
+    /// The pages a refresh is for, with why: those in `drift`, and those with a code link
+    /// that leads nowhere.
+    pub fn behind(&self) -> BTreeMap<String, Vec<String>> {
+        let mut behind = self.drift.clone();
+        for (name, page) in &self.pages {
+            for (_, target) in &page.links {
+                let Target::Code { path, name: to } = target else {
+                    continue;
+                };
+                if let Err(message) = self.locate(path, to.as_deref()) {
+                    let reasons = behind.entry(name.clone()).or_default();
+                    if !reasons.contains(&message) {
+                        reasons.push(message);
+                    }
+                }
+            }
+        }
+        behind
+    }
+
     /// Everything that does not hold: a missing index page, links that lead nowhere,
-    /// diagrams that cannot be drawn, and expansions of a concept that is not there. One
-    /// line each, led by the page and, where there is one, the line.
+    /// diagrams that cannot be drawn, expansions of a concept that is not there, and pages
+    /// in `drift`. One line each, led by the page and, where there is one, the line.
     pub fn check(&self) -> Vec<String> {
         let mut found = Vec::new();
         if !self.pages.contains_key(INDEX) {
@@ -128,6 +160,12 @@ impl Map {
                     e.page, e.concept
                 ));
             }
+        }
+        for (name, reasons) in &self.drift {
+            found.push(format!(
+                "{name}.md: behind the code: {}",
+                reasons.join(", ")
+            ));
         }
         found
     }
@@ -178,6 +216,7 @@ mod tests {
                 .iter()
                 .map(|(n, s)| ((*n).to_string(), Page::parse(n, s)))
                 .collect(),
+            ..Map::default()
         }
     }
 
@@ -199,6 +238,26 @@ mod tests {
         ];
         assert_eq!(map.check(), expected);
         assert_eq!(map.expansions("index", "Cities").len(), 1);
+    }
+
+    #[test]
+    fn a_page_with_a_dead_code_link_is_behind_without_a_commit_saying_so() {
+        let mut map = map(&[
+            ("index", "[a](gone.rs) [b](gone.rs) [[nowhere]]"),
+            ("b", ""),
+        ]);
+        let dead = "gone.rs does not exist".to_string();
+        let expected = BTreeMap::from([("index".to_string(), vec![dead.clone()])]);
+        assert_eq!(map.behind(), expected);
+        let changed = "gone.rs changed".to_string();
+        map.drift = BTreeMap::from([("index".to_string(), vec![changed.clone()])]);
+        let expected = BTreeMap::from([("index".to_string(), vec![changed, dead])]);
+        assert_eq!(map.behind(), expected);
+        let last = map.check().pop();
+        assert_eq!(
+            last.as_deref(),
+            Some("index.md: behind the code: gone.rs changed")
+        );
     }
 
     #[test]
