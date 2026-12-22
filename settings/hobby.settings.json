@@ -2,7 +2,7 @@
   "permissions": {
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -201,13 +201,6 @@
     "bevy@stuart-plugins": true,
     "efficient-commands@stuart-plugins": true
   },
-  "pluginConfigs": {
-    "cc-plugin-agents-md@builtin": {
-      "options": {
-        "instructionFiles": "claude-md-and-agents-md"
-      }
-    }
-  },
   "extraKnownMarketplaces": {
     "stuart-plugins": {
       "source": {
@@ -218,12 +211,19 @@
   },
   "alwaysThinkingEnabled": true,
   "effortLevel": "high",
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
+  },
   "autoUpdatesChannel": "latest",
-  "theme": "dark",
-  "autoCompactEnabled": false,
-  "voiceEnabled": true,
   "voice": {
     "enabled": true,
     "mode": "hold"
-  }
+  },
+  "theme": "dark",
+  "autoCompactEnabled": false,
+  "voiceEnabled": true
 }
