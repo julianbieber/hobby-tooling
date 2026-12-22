@@ -30,23 +30,29 @@ pub struct Place {
     pub column: usize,
 }
 
+/// Every page at `location` by its name, without looking at the code they describe.
+pub fn pages(location: &Path) -> Result<BTreeMap<String, Page>, String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", location.display());
+    let mut pages = BTreeMap::new();
+    for entry in std::fs::read_dir(location).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let source =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        pages.insert(name.to_string(), Page::parse(name, &source));
+    }
+    Ok(pages)
+}
+
 impl Map {
     /// Reads every page at `location`, which may have none yet.
     pub fn load(dir: &Path, location: &Path) -> Result<Self, String> {
-        let failed = |e: std::io::Error| format!("{}: {e}", location.display());
-        let mut pages = BTreeMap::new();
-        for entry in std::fs::read_dir(location).map_err(failed)? {
-            let path = entry.map_err(failed)?.path();
-            if path.extension().is_none_or(|e| e != "md") {
-                continue;
-            }
-            let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let source =
-                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            pages.insert(name.to_string(), Page::parse(name, &source));
-        }
+        let pages = pages(location)?;
         let head = drift::head(dir);
         let drift = head
             .as_deref()

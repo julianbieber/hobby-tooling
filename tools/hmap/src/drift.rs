@@ -35,6 +35,17 @@ pub fn head(dir: &Path) -> Option<String> {
     git(dir, &["rev-parse", "--short=12", "--verify", "HEAD"])
 }
 
+/// How many commits `head` has that `commit` does not; none when `commit` is not in the
+/// repository of `dir`.
+pub fn commits_since(dir: &Path, commit: &str, head: &str) -> Option<usize> {
+    if commit.is_empty() || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    git(dir, &["rev-list", "--count", &format!("{commit}..{head}")])?
+        .parse()
+        .ok()
+}
+
 fn changes(dir: &Path, commit: &str, head: &str) -> Option<Changes> {
     if commit.is_empty() || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;

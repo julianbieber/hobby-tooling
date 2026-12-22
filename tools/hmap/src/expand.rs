@@ -186,7 +186,18 @@ pub fn shortened(reasons: &[String], most: usize) -> String {
     }
 }
 
-/// The standing instructions for the Claude of the map at `location` of `dir`.
+/// The command line that checks the map at `location` of `dir`.
+pub fn checker(dir: &Path, location: &Path) -> Result<String, String> {
+    let program = std::env::current_exe().map_err(|e| format!("own path: {e}"))?;
+    Ok(format!(
+        "{} check {} --map {}",
+        program.display(),
+        dir.display(),
+        location.display()
+    ))
+}
+
+/// The standing instructions for the agent of the map at `location` of `dir`.
 /// `checker` is the command line that checks the map.
 pub fn guide(dir: &Path, location: &Path, checker: &str) -> String {
     format!(

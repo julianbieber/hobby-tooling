@@ -1,6 +1,7 @@
 //! The zellij session a map is explored in: the page in one tab, the agent — Claude or
 //! Vibe — in a second, and at most one hx pane beside the page.
 
+use std::collections::BTreeSet;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,53 +11,44 @@ use serde_json::Value;
 
 use crate::map::Place;
 
-/// The Claude account a session runs on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Profile {
+/// What runs the agent of a map: Claude on the hobby or the work account, or Vibe, which
+/// has the hobby home only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Account {
+    #[default]
     Hobby,
     Work,
-}
-
-impl Profile {
-    pub fn from_name(name: &str) -> Option<Self> {
-        [Profile::Hobby, Profile::Work]
-            .into_iter()
-            .find(|p| p.name() == name)
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::Hobby => "hobby",
-            Profile::Work => "work",
-        }
-    }
-
-    fn command(self) -> &'static [&'static str] {
-        match self {
-            Profile::Hobby => &["chobby"],
-            Profile::Work => &["env", "-u", "CLAUDE_CONFIG_DIR", "claude"],
-        }
-    }
-}
-
-/// The agent CLI a session runs. Vibe runs on its one home, which is the hobby one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Agent {
-    Claude,
     Vibe,
 }
 
-impl Agent {
+impl Account {
+    pub const ALL: [Account; 3] = [Account::Hobby, Account::Work, Account::Vibe];
+
     pub fn from_name(name: &str) -> Option<Self> {
-        [Agent::Claude, Agent::Vibe]
-            .into_iter()
-            .find(|a| a.name() == name)
+        Self::ALL.into_iter().find(|a| a.name() == name)
     }
 
     pub fn name(self) -> &'static str {
         match self {
-            Agent::Claude => "claude",
-            Agent::Vibe => "vibe",
+            Account::Hobby => "hobby",
+            Account::Work => "work",
+            Account::Vibe => "vibe",
+        }
+    }
+
+    /// The command line that starts the agent, without arguments.
+    pub fn command(self) -> &'static [&'static str] {
+        match self {
+            Account::Hobby => &["chobby"],
+            Account::Work => &["env", "-u", "CLAUDE_CONFIG_DIR", "claude"],
+            Account::Vibe => &["vibe"],
+        }
+    }
+
+    fn tab(self) -> &'static str {
+        match self {
+            Account::Hobby | Account::Work => "claude",
+            Account::Vibe => "vibe",
         }
     }
 }
@@ -64,9 +56,7 @@ impl Agent {
 /// How the agent of a new session is started.
 #[derive(Debug, Clone, Copy)]
 pub struct Start<'a> {
-    pub agent: Agent,
-    /// The Claude account; not read for Vibe.
-    pub profile: Profile,
+    pub account: Account,
     /// Its standing instructions.
     pub guide: &'a str,
     /// What it starts working on right away; nothing without one.
@@ -115,6 +105,28 @@ fn session_name(dir: &Path) -> String {
     format!("hmap-{name}")
 }
 
+/// Where what only holds until the next reboot is kept; it may not exist yet.
+pub fn runtime() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("hmap")
+}
+
+/// The locations of the maps that have a running session.
+pub fn open_maps() -> BTreeSet<PathBuf> {
+    let list = zellij(&["list-sessions", "--no-formatting"]).unwrap_or_default();
+    list.lines()
+        .filter(|l| !l.contains("EXITED"))
+        .filter_map(|l| l.split_whitespace().next())
+        .filter(|name| name.starts_with("hmap-"))
+        .filter_map(|name| {
+            let shows = std::fs::read_to_string(runtime().join(format!("{name}.shows"))).ok()?;
+            shows.lines().nth(1).map(PathBuf::from)
+        })
+        .collect()
+}
+
 fn is_live(session: &str) -> Option<bool> {
     let list = zellij(&["list-sessions", "--no-formatting"]).ok()?;
     let line = list
@@ -128,28 +140,24 @@ fn quoted(text: &str) -> String {
 }
 
 fn agent_words(location: &str, start: &Start) -> Vec<String> {
-    match start.agent {
-        Agent::Claude => {
-            let mut words: Vec<String> = start
-                .profile
-                .command()
-                .iter()
-                .map(|w| w.to_string())
-                .collect();
-            words.extend(
-                ["--add-dir", location, "--append-system-prompt", start.guide].map(String::from),
-            );
+    let mut words: Vec<String> = start
+        .account
+        .command()
+        .iter()
+        .map(|w| w.to_string())
+        .collect();
+    words.extend(["--add-dir", location].map(String::from));
+    match start.account {
+        Account::Hobby | Account::Work => {
+            words.extend(["--append-system-prompt", start.guide].map(String::from));
             words.extend(start.prompt.map(String::from));
-            words
         }
-        Agent::Vibe => {
-            let first = match start.prompt {
-                Some(prompt) => format!("{}\n\n{prompt}", start.guide),
-                None => start.guide.to_string(),
-            };
-            vec!["vibe".into(), "--add-dir".into(), location.into(), first]
-        }
+        Account::Vibe => words.push(match start.prompt {
+            Some(prompt) => format!("{}\n\n{prompt}", start.guide),
+            None => start.guide.to_string(),
+        }),
     }
+    words
 }
 
 fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
@@ -157,7 +165,7 @@ fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
     let command = words.next().unwrap_or_default();
     let args = words.collect::<Vec<_>>().join(" ");
     let [program, dir, location] = [program, dir, location].map(quoted);
-    let agent = quoted(start.agent.name());
+    let agent = quoted(start.account.tab());
     format!(
         "layout {{
     default_tab_template {{
@@ -193,15 +201,9 @@ pub fn enter(dir: &Path, location: &Path, start: &Start) -> Result<(), String> {
     };
     let (dir_text, location_text) = (text(dir)?, text(location)?);
     let session = session_name(dir);
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("hmap");
+    let runtime = runtime();
     let shown = runtime.join(format!("{session}.shows"));
-    let account = match start.agent {
-        Agent::Claude => start.profile.name(),
-        Agent::Vibe => "vibe",
-    };
+    let account = start.account.name();
     let shows = format!("{dir_text}\n{location_text}\n{account}\n");
     let state = is_live(&session);
     if state == Some(true) {
@@ -373,9 +375,8 @@ mod tests {
 
     #[test]
     fn the_work_account_does_not_inherit_the_hobby_one() {
-        let claude = |profile, prompt| Start {
-            agent: Agent::Claude,
-            profile,
+        let claude = |account, prompt| Start {
+            account,
             guide: "g",
             prompt,
         };
@@ -383,13 +384,13 @@ mod tests {
             "hmap",
             "/d",
             "/m",
-            &claude(Profile::Work, Some("a \"b\"\nc")),
+            &claude(Account::Work, Some("a \"b\"\nc")),
         );
         assert!(work.contains("command=\"env\""));
         assert!(work.contains(
             r#"args "-u" "CLAUDE_CONFIG_DIR" "claude" "--add-dir" "/m" "--append-system-prompt" "g" "a \"b\"\nc""#
         ));
-        let hobby = layout("hmap", "/d", "/m", &claude(Profile::Hobby, None));
+        let hobby = layout("hmap", "/d", "/m", &claude(Account::Hobby, None));
         assert!(hobby.contains("command=\"chobby\""));
         assert!(hobby.contains(r#"args "--add-dir" "/m" "--append-system-prompt" "g""#));
     }
@@ -397,8 +398,7 @@ mod tests {
     #[test]
     fn vibe_gets_the_guide_in_front_of_its_first_prompt() {
         let start = |prompt| Start {
-            agent: Agent::Vibe,
-            profile: Profile::Hobby,
+            account: Account::Vibe,
             guide: "g",
             prompt,
         };

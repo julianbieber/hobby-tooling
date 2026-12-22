@@ -42,6 +42,12 @@ enum List {
     Names,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Jump {
+    page: String,
+    item: Option<usize>,
+}
+
 type Refreshing = BTreeMap<String, Option<String>>;
 type Fingerprint = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
 
@@ -56,7 +62,7 @@ struct App {
     behind: BTreeMap<String, Vec<String>>,
     refreshing: Refreshing,
     field: Option<(String, String)>,
-    list: Option<(List, Picker)>,
+    list: Option<(List, Picker<Jump>)>,
     status: Option<String>,
     layout: Layout,
     area: Rect,
@@ -230,9 +236,9 @@ impl App {
             match picker.key(key.code, control) {
                 Outcome::Open => {}
                 Outcome::Closed => self.list = None,
-                Outcome::Picked(choice) => {
+                Outcome::Picked(to) => {
                     self.list = None;
-                    self.jump(&choice.page, choice.item);
+                    self.jump(&to.page, to.item);
                 }
             }
             return;
@@ -328,7 +334,7 @@ impl App {
         }
     }
 
-    fn choices(&self, list: List) -> Vec<Choice> {
+    fn choices(&self, list: List) -> Vec<Choice<Jump>> {
         match list {
             List::Sections => self.sections(),
             List::Pages => self.pages(),
@@ -336,7 +342,7 @@ impl App {
         }
     }
 
-    fn sections(&self) -> Vec<Choice> {
+    fn sections(&self) -> Vec<Choice<Jump>> {
         let page = self.map.pages.get(&self.at.page);
         let levels = page
             .into_iter()
@@ -353,14 +359,16 @@ impl App {
             .map(|((index, item), level)| Choice {
                 label: item.concept.clone().unwrap_or_default(),
                 detail: if level > 2 { "▸" } else { "■" }.to_string(),
-                page: self.at.page.clone(),
-                item: Some(index),
+                to: Jump {
+                    page: self.at.page.clone(),
+                    item: Some(index),
+                },
             })
             .collect()
     }
 
-    fn pages(&self) -> Vec<Choice> {
-        let mut choices: Vec<Choice> = self
+    fn pages(&self) -> Vec<Choice<Jump>> {
+        let mut choices: Vec<Choice<Jump>> = self
             .map
             .pages
             .iter()
@@ -379,16 +387,18 @@ impl App {
                         behind.unwrap_or_default()
                     )
                 },
-                page: name.clone(),
-                item: None,
+                to: Jump {
+                    page: name.clone(),
+                    item: None,
+                },
             })
             .collect();
-        choices.sort_by_key(|c| (c.page != INDEX, c.label.to_lowercase()));
+        choices.sort_by_key(|c| (c.to.page != INDEX, c.label.to_lowercase()));
         choices
     }
 
-    fn names(&self) -> Vec<Choice> {
-        let mut choices: Vec<Choice> = Vec::new();
+    fn names(&self) -> Vec<Choice<Jump>> {
+        let mut choices: Vec<Choice<Jump>> = Vec::new();
         for (name, page) in &self.map.pages {
             for (index, item) in self.laid_out(name).items.into_iter().enumerate() {
                 let Kind::Link(Target::Code {
@@ -400,13 +410,16 @@ impl App {
                 };
                 let section = item.concept.map(|c| format!(" › {c}")).unwrap_or_default();
                 let detail = format!("{path}, {}{section}", page.title);
-                let known = |c: &Choice| c.page == *name && c.label == label && c.detail == detail;
+                let known =
+                    |c: &Choice<Jump>| c.to.page == *name && c.label == label && c.detail == detail;
                 if !choices.iter().any(known) {
                     choices.push(Choice {
                         label,
                         detail,
-                        page: name.clone(),
-                        item: Some(index),
+                        to: Jump {
+                            page: name.clone(),
+                            item: Some(index),
+                        },
                     });
                 }
             }
@@ -661,7 +674,12 @@ impl App {
             frame.render_widget(Paragraph::new(text).block(block), field);
         }
         if let Some((list, picker)) = &self.list {
-            draw_list(frame, body, *list, picker);
+            let title = match list {
+                List::Sections => "Sections",
+                List::Pages => "Pages",
+                List::Names => "Names in the code",
+            };
+            picker.draw(frame, body, title, *list == List::Sections);
         }
         frame.render_widget(self.footer(), footer);
     }
@@ -724,60 +742,6 @@ impl App {
         spans.push(Span::styled(keys, dim));
         Line::from(spans)
     }
-}
-
-fn draw_list(frame: &mut Frame, body: Rect, list: List, picker: &Picker) {
-    let title = match list {
-        List::Sections => " Sections ",
-        List::Pages => " Pages ",
-        List::Names => " Names in the code ",
-    };
-    let width = body.width.saturating_sub(4).min(100);
-    let height = body.height.saturating_sub(2).min(24);
-    let area = Rect {
-        x: body.x + (body.width - width) / 2,
-        y: body.y + (body.height - height) / 2,
-        width,
-        height,
-    };
-    let (shown, selected) = picker.window(usize::from(height.saturating_sub(3)).max(1));
-    let widest = shown.iter().map(|c| c.label.chars().count()).max();
-    let mut lines = vec![Line::styled(
-        format!("{}█", picker.typed()),
-        Style::new().fg(Color::Yellow),
-    )];
-    if shown.is_empty() {
-        lines.push(Line::styled(
-            "nothing matches",
-            style(Look::Dim, false, false),
-        ));
-    }
-    for (row, choice) in shown.into_iter().enumerate() {
-        let label = Span::styled(
-            choice.label.clone(),
-            style(Look::Bold, false, false).patch(if row == selected {
-                Style::new().add_modifier(Modifier::REVERSED)
-            } else {
-                Style::new()
-            }),
-        );
-        let detail = Span::styled(choice.detail.clone(), style(Look::Dim, false, false));
-        let pad = widest.unwrap_or(0) - choice.label.chars().count() + 2;
-        lines.push(match list {
-            List::Sections => Line::from(vec![
-                Span::raw(if choice.detail == "▸" { "  " } else { "" }),
-                detail,
-                Span::raw(" "),
-                label,
-            ]),
-            _ => Line::from(vec![label, Span::raw(" ".repeat(pad)), detail]),
-        });
-    }
-    let block = Block::bordered()
-        .title(title)
-        .border_style(Style::new().fg(Color::Yellow));
-    frame.render_widget(Clear, area);
-    frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
 fn style(look: Look, selected: bool, joined: bool) -> Style {
@@ -920,7 +884,7 @@ see [[more]]
         app.map
             .pages
             .insert("a".to_string(), Page::parse("a", "## A"));
-        let pages: Vec<String> = app.pages().into_iter().map(|c| c.page).collect();
+        let pages: Vec<String> = app.pages().into_iter().map(|c| c.to.page).collect();
         assert_eq!(pages, ["index", "a", "more"]);
         pick(&mut app, "pmore");
         assert_eq!(app.at.page, "more");
