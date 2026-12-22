@@ -1,5 +1,5 @@
 //! The viewer: one page on the screen, moving through what can be selected on it, the
-//! lists to jump from, and the field that asks Claude for a further page.
+//! lists to jump from, and what is asked of the agent: a further page, or a refresh.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -17,7 +17,8 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 
 use crate::diagram::wrap;
-use crate::expand::Request;
+use crate::drift;
+use crate::expand::{self, Request};
 use crate::layout::{Item, Kind, Layout, Look, lay_out};
 use crate::map::{INDEX, Map};
 use crate::page::{Block as PageBlock, Target};
@@ -41,6 +42,7 @@ enum List {
     Names,
 }
 
+type Refreshing = BTreeMap<String, Option<String>>;
 type Fingerprint = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
 
 struct App {
@@ -51,6 +53,8 @@ struct App {
     back: Vec<Spot>,
     pending: Vec<Request>,
     ready: Option<String>,
+    behind: BTreeMap<String, Vec<String>>,
+    refreshing: Refreshing,
     field: Option<(String, String)>,
     list: Option<(List, Picker)>,
     status: Option<String>,
@@ -80,6 +84,7 @@ impl App {
     fn new(map: Map) -> Self {
         let mut app = App {
             seen: Fingerprint::new(),
+            behind: map.behind(),
             map,
             checked: Instant::now(),
             at: Spot {
@@ -89,6 +94,7 @@ impl App {
             back: Vec::new(),
             pending: Vec::new(),
             ready: None,
+            refreshing: Refreshing::new(),
             field: None,
             list: None,
             status: None,
@@ -146,7 +152,7 @@ impl App {
     fn reload(&mut self) {
         self.checked = Instant::now();
         let now = self.fingerprint();
-        if now == self.seen {
+        if now == self.seen && drift::head(&self.map.dir) == self.map.head {
             return;
         }
         match Map::load(&self.map.dir, &self.map.location) {
@@ -154,6 +160,7 @@ impl App {
                 self.map = map;
                 self.seen = now;
                 self.take_ready();
+                self.take_refreshed();
                 self.refresh_list();
             }
             Err(message) => self.status = Some(message),
@@ -168,6 +175,45 @@ impl App {
         }
         let pages = &self.map.pages;
         self.pending.retain(|r| !pages.contains_key(&r.name));
+    }
+
+    fn take_refreshed(&mut self) {
+        self.behind = self.map.behind();
+        let (pages, behind) = (&self.map.pages, &self.behind);
+        self.refreshing.retain(|name, asked_at| {
+            behind.contains_key(name) && pages.get(name).is_some_and(|p| p.commit == *asked_at)
+        });
+    }
+
+    fn unasked(&self) -> BTreeMap<String, Vec<String>> {
+        self.behind
+            .iter()
+            .filter(|(name, _)| !self.refreshing.contains_key(*name))
+            .map(|(name, reasons)| (name.clone(), reasons.clone()))
+            .collect()
+    }
+
+    fn refresh(&mut self) {
+        let behind = self.unasked();
+        if behind.is_empty() {
+            let nothing = if self.map.pages.is_empty() {
+                "this map has no pages yet"
+            } else if self.refreshing.is_empty() {
+                "no page is behind the code"
+            } else {
+                "the agent was already asked for every page that is behind"
+            };
+            self.status = Some(nothing.to_string());
+            return;
+        }
+        match session::ask_agent(&expand::refresh(&self.map, &behind)) {
+            Ok(()) => {
+                let commit = |name| self.map.pages.get(name).and_then(|p| p.commit.clone());
+                let asked = behind.keys().map(|name| (name.clone(), commit(name)));
+                self.refreshing.extend(asked);
+            }
+            Err(message) => self.status = Some(message),
+        }
     }
 
     fn key(&mut self, key: KeyEvent) {
@@ -206,6 +252,7 @@ impl App {
             KeyCode::Char('g') | KeyCode::Home => self.scroll(isize::MIN / 2),
             KeyCode::Char('G') | KeyCode::End => self.scroll(isize::MAX / 2),
             KeyCode::Char('e') => self.begin_field(),
+            KeyCode::Char('r') => self.refresh(),
             KeyCode::Char('s') => self.open_list(List::Sections),
             KeyCode::Char('p') => self.open_list(List::Pages),
             KeyCode::Char('S') => self.open_list(List::Names),
@@ -319,9 +366,18 @@ impl App {
             .iter()
             .map(|(name, page)| Choice {
                 label: page.title.clone(),
-                detail: match &page.expands {
-                    Some(e) => format!("{name}.md, expands {}", e.concept),
-                    None => format!("{name}.md"),
+                detail: {
+                    let expands = page.expands.as_ref();
+                    let expands = expands.map(|e| format!(", expands {}", e.concept));
+                    let behind = self
+                        .behind
+                        .contains_key(name)
+                        .then_some(", behind the code");
+                    format!(
+                        "{name}.md{}{}",
+                        expands.unwrap_or_default(),
+                        behind.unwrap_or_default()
+                    )
                 },
                 page: name.clone(),
                 item: None,
@@ -641,16 +697,32 @@ impl App {
         }
         let keys = " ü/ä move · # follow · ö back · e expand · s sections · p pages · S names · \
                     space scroll · q quit";
-        match &self.ready {
-            Some(name) => Line::from(vec![
-                Span::styled(
-                    format!(" {name}.md is ready: n opens it "),
-                    Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(keys, dim),
-            ]),
-            None => Line::styled(keys, dim),
+        let mut spans = Vec::new();
+        if let Some(name) = &self.ready {
+            spans.push(Span::styled(
+                format!(" {name}.md is ready: n opens it "),
+                Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+            ));
         }
+        let yellow = Style::new().fg(Color::Yellow);
+        let pages = |n: usize| {
+            if n == 1 {
+                "1 page".to_string()
+            } else {
+                format!("{n} pages")
+            }
+        };
+        let behind = self.behind.len() - self.refreshing.len();
+        if behind > 0 {
+            let note = format!(" {} behind the code: r refreshes ", pages(behind));
+            spans.push(Span::styled(note, yellow));
+        }
+        if !self.refreshing.is_empty() {
+            let note = format!(" refreshing {} ", pages(self.refreshing.len()));
+            spans.push(Span::styled(note, yellow));
+        }
+        spans.push(Span::styled(keys, dim));
+        Line::from(spans)
     }
 }
 
@@ -863,6 +935,31 @@ see [[more]]
         app.map.pages.insert(INDEX.to_string(), page);
         app.lay_out();
         assert!(!app.layout.rows.is_empty());
+    }
+
+    #[test]
+    fn a_page_stays_marked_as_refreshing_until_it_is_checked_against_another_commit() {
+        let mut app = app("---\ncommit: abc\n---\n[a](gone.rs)");
+        app.take_refreshed();
+        assert!(
+            app.footer()
+                .to_string()
+                .contains("1 page behind the code: r")
+        );
+        app.refreshing
+            .insert(INDEX.to_string(), Some("abc".to_string()));
+        app.take_refreshed();
+        assert!(app.unasked().is_empty());
+        assert!(app.footer().to_string().contains("refreshing 1 page"));
+        let page = Page::parse(INDEX, "---\ncommit: def\n---\n[a](gone.rs)");
+        app.map.pages.insert(INDEX.to_string(), page);
+        app.take_refreshed();
+        assert_eq!(app.unasked().len(), 1);
+        app.map
+            .pages
+            .insert(INDEX.to_string(), Page::parse(INDEX, "text"));
+        app.take_refreshed();
+        assert!(app.behind.is_empty() && app.refreshing.is_empty());
     }
 
     #[test]

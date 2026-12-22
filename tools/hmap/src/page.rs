@@ -66,6 +66,8 @@ pub struct Page {
     pub expands: Option<Expands>,
     /// What was asked for when the page was written; empty when nothing was.
     pub request: String,
+    /// The commit of the mapped code the page was last checked against.
+    pub commit: Option<String>,
     pub blocks: Vec<Block>,
     /// Every link with the line it starts on, counted from 1.
     pub links: Vec<(usize, Target)>,
@@ -105,6 +107,7 @@ impl Page {
                 })
             }),
             request: field("request").unwrap_or_default(),
+            commit: field("commit").filter(|c| !c.is_empty()),
             blocks: reader.blocks,
             links: reader.links,
             faults: reader.faults,

@@ -2,7 +2,7 @@
 //! selected.
 
 use crate::diagram::{Diagram, Glyph, Part, wrap};
-use crate::expand::Request;
+use crate::expand::{Request, shortened};
 use crate::map::Map;
 use crate::page::{Block, Page, Span, Style, Target, plain};
 
@@ -111,6 +111,12 @@ impl Writer<'_> {
         if !page.request.is_empty() {
             for line in wrap(&format!("“{}”", page.request), self.prose) {
                 self.line(&line, Look::Dim);
+            }
+        }
+        if let Some(reasons) = self.map.drift.get(self.name) {
+            let note = format!("Behind the code: {}", shortened(reasons, 3));
+            for line in wrap(&note, self.prose) {
+                self.line(&line, Look::Pending);
             }
         }
         self.gap();

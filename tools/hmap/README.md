@@ -13,13 +13,15 @@
 Reads a **repo map**: markdown pages that give a high level understanding of a
 directory of code, small diagrams mixed with text, linked to the code. Any concept on a
 page can be expanded: a question typed there goes to Claude, which writes a further
-page. Pages are files, so they can be read again later without Claude.
+page. Pages are files, so they can be read again later without Claude. When the code moves
+on, the viewer says which pages are behind it, and one key has Claude bring them up to date.
 
 ```
 hmap [<dir>] --map <location> [--profile <hobby|work>] [--agent <claude|vibe>]
                                      explore <dir> with the map at <location>
 hmap view [<dir>] --map <location>   the viewer itself, which that session runs
-hmap check [<dir>] --map <location>  list what does not hold; exits 1 when something
+hmap check [<dir>] --map <location>  list what does not hold or is behind the code;
+                                     exits 1 when something is
 ```
 
 `<dir>` defaults to the current directory. `<location>` always has to be given; nothing
@@ -43,6 +45,7 @@ account or another agent it is refused until the running session is ended.
 | `#`, `enter` | follow: a code link opens in `hx`, a page link opens the page, a box goes to the section of the same name |
 | `ö` | back to where you were |
 | `e` | expand the selected heading or box; on a link, the section it is in |
+| `r` | have Claude refresh every page that is behind the code |
 | `s` | list the sections of this page |
 | `p` | list all pages |
 | `S` | list the names in the code that the pages link to; a name goes to its place on the page |
@@ -60,6 +63,23 @@ closes. `ü ä ö #` are text there. `ö` leads back from a jump.
 pane, whatever mode it is in. **Expanding** works while Claude is still on an earlier
 request: it takes them in order.
 
+## Staying up to date
+
+Every page records the commit of the code it was last checked against. A page is **behind**
+when, since that commit,
+
+- a file or directory it links to was changed by a commit,
+- for `index.md` also when files were added or removed anywhere in `<dir>`,
+
+or when a code link leads nowhere, or the page names no commit this repository has. Outside
+a git repository only the dead links count. Uncommitted changes never do.
+
+The footer counts the pages that are behind, the page itself says why, and the list of pages
+marks them; a commit made while the viewer is open shows up by itself. `r` sends all of them to
+Claude in one request. It edits the pages in place, keeps what still holds, adds new parts of
+the code to `index.md`, and records the new commit also on a page that needed no change.
+Nothing is refreshed without `r`.
+
 ## Pages
 
 A page is `<location>/<name>.md`.
@@ -68,7 +88,7 @@ A page is `<location>/<name>.md`.
   up when the link is followed, so it survives lines moving. Without `#name` the file
   opens at its top. A link that no longer leads anywhere is drawn struck out.
 - `[[name]]` or `[[name|label]]` links to a page.
-- Front matter: `title` and `created`; on an expansion also `expands: index.md#Concept`
+- Front matter: `title`, `created` and `commit`, the commit the page was last checked against; on an expansion also `expands: index.md#Concept`
   and `request: "<what was asked>"`. The viewer lists a page under the concept it
   expands, so adding one changes no other page.
 
@@ -102,7 +122,9 @@ columns, and below that into a list.
   them. Fields, enum variants and macros are not found.
 - Two directories with the same name share a session name, so only one can be open.
 - A request is tracked by the viewer that sent it. After closing the viewer the page
-  still appears, without the note that it is being written.
+  still appears, without the note that it is being written. When Claude stops before a refresh
+  is done, `r` asks for those pages again only in a viewer started anew.
+- Any change to a linked file puts a page behind, also one that changes nothing the page says.
 - When the account does not trust `<dir>` or `<location>` yet, Claude first asks about it in
   its tab, and writes nothing until that is answered.
 - The first page is asked for when the session starts. When Claude stops before writing it,

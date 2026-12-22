@@ -3,6 +3,7 @@
 
 mod app;
 mod diagram;
+mod drift;
 mod expand;
 mod layout;
 mod map;
@@ -27,7 +28,8 @@ usage:
                                        the first page when the map has none
   hmap view [<dir>] --map <location>   the viewer itself, which that session runs
   hmap check [<dir>] --map <location>  list every link, diagram and page that does not
-                                       hold; exits 1 when there is one
+                                       hold, and every page that is behind the committed
+                                       code; exits 1 when there is one
 
 A map is a directory of markdown pages that starts with index.md.";
 
