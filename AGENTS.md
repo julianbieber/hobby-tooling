@@ -122,9 +122,9 @@ merge. `hwt done` reads the states live from `gh` and refuses otherwise; `-f` sk
 that check and the aspect check, and so does `--dropped`. hdash's `toggle_done` runs
 `hwt done`/`hwt undone`, so the rule lives in `hwt.nu` alone. `hwt done --dropped` records a task that will not be done as `"dropped": true`
 beside `"done": true`, so every reader that hides done work hides it too, and hdash
-badges it `dropped`. `/task-build` waits in `journal` for its PR to merge, in a task
-as in an aspect, and stops on a closed one; it never runs `hwt done` itself. PR state
-is never stored in `prs.json`.
+badges it `dropped`. `/task-build` waits in `close` for its PR to merge, in a task
+as in an aspect, and stops on a closed one; once merged it runs
+`hwt done` for a task that was not split, never with `-f` or `--dropped`. PR state is never stored in `prs.json`.
 
 ### `backlog` parks a task by choice
 

@@ -1,6 +1,6 @@
 ---
 name: stage-close
-description: Stage close of an aspect — wait for a code aspect's PR to merge, write the journal entry, and report the aspect's outcome and open items to its task
+description: Stage close of an aspect — wait for a code aspect's PR to merge, write the journal entry, and mark the task done, or report a named aspect's outcome and open items to its task
 allowed-tools: Skill, Read, Edit, mcp__session-mail__mail_send, mcp__session-mail__mail_inbox, Bash(nu -c:*), Bash(hmail:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(jaq:*), Bash(git log:*), Bash(gh pr view:*)
 ---
 
@@ -8,8 +8,8 @@ allowed-tools: Skill, Read, Edit, mcp__session-mail__mail_send, mcp__session-mai
 |---|---|
 | **runs in** | a code aspect I approved at `land`, or a research aspect with its `findings.md` |
 | **reads** | `pr` in the record; `findings.md`, `land.md`, `decisions.md` in the record dir |
-| **writes** | a journal entry; in a named aspect `state`, `outcome` and `open_items` in `aspect.json`, and a mail to the task's session |
-| **stops** | never for a question; it waits for the merge, and stops on a PR closed unmerged |
+| **writes** | a journal entry; in a named aspect `state`, `outcome` and `open_items` in `aspect.json`, and a mail to the task's session; in an unnamed one the task's done mark |
+| **stops** | never for a question; it waits for the merge, and stops on a PR closed unmerged or when `hwt done` refuses |
 | **next** | `done` |
 
 `hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
@@ -57,12 +57,18 @@ task's `issue.md` or journal from here.
    `refs`: `Aspect NAME finished: read its aspect.json, then go on with
    /task-build.` `not_running` needs nothing more: the record is on disk.
 
+## 4. Mark the task done (an unnamed aspect only)
+
+`hwt done`, without asking me. A refusal is never overridden with `-f`: print
+its reason and stop with `hwt aspect stage close --waiting-on '<the reason>'`.
+A named aspect never runs it: its task closes itself once every aspect is
+finished.
+
 ## Exit
 
 `hwt aspect stage done`. Print one line: the task or aspect, its PR or the
-path of `findings.md`, and anything still open. For a research aspect also
+path of `findings.md`. Then list every item under `## Open` of the journal
+entry, because a done task is hidden from `hdash`'s list. For a research aspect also
 print the Answer paragraph.
 
-Marking a task done is mine: `hwt done` refuses while a PR of the task is open
-or none has merged, and `hwt done --dropped` records one that will not be
-done.
+Giving a task up is mine: `hwt done --dropped` is never run from here.
