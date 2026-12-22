@@ -2,6 +2,13 @@
   "permissions": {
     "defaultMode": "auto"
   },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Running `hwt aspect new` and `hwt aspect start` via nu, when a task's skill or brief calls for it: this is the user's own tooling. It creates a git worktree under ~/fun_aspects and opens a zellij tab with a new Claude session on the hobby account.",
+      "Running `mise trust` in a worktree that hwt has just created under ~/fun_aspects from one of the user's own repos."
+    ]
+  },
   "model": "opus",
   "hooks": {
     "SessionStart": [
