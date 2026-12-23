@@ -247,7 +247,8 @@ fn enter(map: &Map, account: Option<Account>) -> Result<(), String> {
     let (guide, _) = expand::standing(map)?;
     let prompt = match &map.diff {
         Some(diff) => {
-            let is_written = diff.pages.contains_key(NOTES)
+            let is_written = diff.files.is_empty()
+                || diff.pages.contains_key(NOTES)
                 || Job::read(&diff.location).is_some_and(|job| job.running);
             (!is_written).then(|| expand::notes(map, diff, &map.behind()))
         }

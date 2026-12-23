@@ -118,7 +118,7 @@ impl App {
         };
         app.seen = app.fingerprint();
         app.is_written_elsewhere = app.runs_in_background();
-        let has_notes = |d: &crate::diff::Diff| d.pages.contains_key(NOTES);
+        let has_notes = |d: &crate::diff::Diff| d.files.is_empty() || d.pages.contains_key(NOTES);
         if app.map.diff.as_ref().is_some_and(|d| !has_notes(d)) && !app.is_written_elsewhere {
             app.refreshing.insert(NOTES.to_string(), None);
         }

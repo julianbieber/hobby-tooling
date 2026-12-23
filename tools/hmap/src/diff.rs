@@ -358,9 +358,15 @@ fn download(dir: &Path, pr: &Pr, to: &Path) -> Result<(), String> {
 }
 
 /// The commit `head` shares with main, and how many commits it has since. Main is the
-/// default branch of the remote or what is checked out in `dir`, whichever is nearer.
+/// main branch of the remote or what is checked out in `dir`, whichever is nearer.
 pub fn base(dir: &Path, head: &str) -> Option<(String, usize)> {
-    ["refs/remotes/origin/HEAD", "HEAD"]
+    const MAINS: [&str; 4] = [
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/master",
+        "HEAD",
+    ];
+    MAINS
         .into_iter()
         .filter_map(|main| {
             let base = git(dir, &["merge-base", main, head])?;
@@ -539,7 +545,7 @@ impl Diff {
         if self.access != Access::Here {
             return behind;
         }
-        if !self.pages.contains_key(NOTES) {
+        if !self.pages.contains_key(NOTES) && !self.files.is_empty() {
             let why = vec!["not written yet".to_string()];
             behind.insert(NOTES.to_string(), why);
         }
@@ -844,7 +850,7 @@ mod tests {
                 .diff
                 .unwrap()
         };
-        assert!(load().files.is_empty());
+        assert!(load().files.is_empty() && load().behind().is_empty());
 
         s.write(
             "tree/city/src/a.rs",
@@ -874,6 +880,20 @@ mod tests {
 
         s.write("tree/city/src/new.rs", "one\ntwo!\n");
         assert_ne!(load().digest, diff.digest);
+    }
+
+    #[test]
+    fn a_checkout_behind_the_remote_does_not_put_landed_commits_into_the_difference() {
+        let (s, dir, at) = scratch("remote");
+        s.write("tree/city/src/landed.rs", "");
+        s.commit("tree");
+        s.git("tree", &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        s.write("tree/city/src/own.rs", "");
+        s.commit("tree");
+        let map = Map::load_with(&dir, &s.0.join("map"), Some(&at)).unwrap();
+        let files = map.diff.unwrap().files;
+        let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["src/own.rs"]);
     }
 
     #[test]

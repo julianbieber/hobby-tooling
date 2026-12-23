@@ -111,22 +111,23 @@ impl Filter {
     }
 }
 
-/// The worktrees that differ from main, in the order git lists them.
+/// The worktrees, those that differ from main first.
 pub fn from_worktrees(dir: &Path, tasks: &Tasks) -> Result<Vec<Offer>, String> {
     let offers = worktrees(dir)?.into_iter().filter_map(|worktree| {
         let head = drift::head(&worktree.root)?;
         let (_, commits) = diff::base(dir, &head)?;
         let status = git(&worktree.root, &["status", "--porcelain"])?;
         let dirty = status.lines().count();
-        if commits == 0 && dirty == 0 {
-            return None;
-        }
         let label = worktree.label();
         let is_aspect = label.contains('@');
         let mut facts = vec![if is_aspect { "aspect" } else { "worktree" }.to_string()];
         facts.extend(counted(commits, "commit"));
         facts.extend(counted(dirty, "file").map(|files| format!("{files} not committed")));
-        Some(Offer {
+        let is_same = commits == 0 && dirty == 0;
+        if is_same {
+            facts.push("same as main so far".to_string());
+        }
+        let offer = Offer {
             pointer: Pointer {
                 label,
                 subject: Subject::Checkout(worktree.root.clone()),
@@ -134,9 +135,12 @@ pub fn from_worktrees(dir: &Path, tasks: &Tasks) -> Result<Vec<Offer>, String> {
             detail: facts.join(" · "),
             state: tasks.of_checkout(&worktree.root),
             branch: worktree.branch,
-        })
+        };
+        Some((is_same, offer))
     });
-    Ok(offers.collect())
+    let mut offers: Vec<(bool, Offer)> = offers.collect();
+    offers.sort_by_key(|(is_same, _)| *is_same);
+    Ok(offers.into_iter().map(|(_, offer)| offer).collect())
 }
 
 fn counted(number: usize, what: &str) -> Option<String> {
