@@ -10,11 +10,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::diff::NOTES;
 use crate::expand;
 use crate::map::{INDEX, Map};
+use crate::page::Page;
 use crate::session::{self, Account};
 
-/// The last run on a map, running or ended.
+/// The last run on a map or on a diff, running or ended. Each has runs of its own, told
+/// apart by its location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
     pub running: bool,
@@ -44,10 +47,14 @@ impl Job {
 
     /// Whether a page this run was for is still missing, or still behind at the commit it
     /// had when the run started.
-    pub fn is_unfinished(&self, map: &Map, behind: &BTreeMap<String, Vec<String>>) -> bool {
+    pub fn is_unfinished(
+        &self,
+        pages: &BTreeMap<String, Page>,
+        behind: &BTreeMap<String, Vec<String>>,
+    ) -> bool {
         self.asked
             .iter()
-            .any(|(name, commit)| match map.pages.get(name) {
+            .any(|(name, commit)| match pages.get(name) {
                 None => true,
                 Some(page) => behind.contains_key(name) && page.commit == *commit,
             })
@@ -67,26 +74,35 @@ pub fn log(location: &Path) -> String {
 }
 
 /// Starts an agent that writes the first page of `map` when it has none, and otherwise
-/// brings the pages in `behind` up to date. Fails while an earlier run on the map goes on.
+/// brings the pages in `behind` up to date. With a diff it writes the notes of that diff and
+/// nothing on the map. Fails while an earlier run on the same goes on.
 pub fn start(
     map: &Map,
     behind: &BTreeMap<String, Vec<String>>,
     account: Account,
 ) -> Result<Child, String> {
-    if Job::read(&map.location).is_some_and(|job| job.running) {
+    let location = map.diff.as_ref().map_or(&map.location, |d| &d.location);
+    if Job::read(location).is_some_and(|job| job.running) {
         return Err("the agent already works on this map".to_string());
     }
-    let first_page = !map.pages.contains_key(INDEX);
-    let (prompt, asked) = if first_page {
+    let commit = |name: &String| map.page(name).and_then(|p| p.commit.clone());
+    let first_page = match &map.diff {
+        Some(diff) => !diff.pages.contains_key(NOTES),
+        None => !map.pages.contains_key(INDEX),
+    };
+    let (prompt, asked) = if let Some(diff) = &map.diff {
+        let mut asked: BTreeMap<_, _> = behind.keys().map(|n| (n.clone(), commit(n))).collect();
+        asked.insert(NOTES.to_string(), commit(&NOTES.to_string()));
+        (expand::notes(map, diff, behind), asked)
+    } else if first_page {
         let asked = BTreeMap::from([(INDEX.to_string(), None)]);
         (expand::first_page(map), asked)
     } else {
-        let commit = |name: &String| map.pages.get(name).and_then(|p| p.commit.clone());
         let asked = behind.keys().map(|n| (n.clone(), commit(n))).collect();
         (expand::refresh(map, behind), asked)
     };
-    let json = file(&map.location, "json");
-    let log = file(&map.location, "log");
+    let json = file(location, "json");
+    let log = file(location, "log");
     let failed = |e: std::io::Error| format!("{}: {e}", log.display());
     std::fs::create_dir_all(session::runtime()).map_err(failed)?;
     let out = File::create(&log).map_err(failed)?;
@@ -119,15 +135,25 @@ pub fn start(
 }
 
 fn words(map: &Map, account: Account, prompt: &str) -> Result<Vec<String>, String> {
-    let checker = expand::checker(&map.dir, &map.location)?;
-    let guide = expand::guide(&map.dir, &map.location, &checker);
-    let location = map.location.display().to_string();
+    let (guide, checker) = expand::standing(map)?;
+    let location = map.diff.as_ref().map_or(&map.location, |d| &d.location);
+    let location = location.display().to_string();
+    let mut others = Vec::new();
+    let mut repos = vec![map.dir.display().to_string()];
+    if let Some(diff) = &map.diff {
+        let code = diff.code.display().to_string();
+        others = vec![map.location.display().to_string(), code.clone()];
+        repos.push(code);
+    }
     let mut words: Vec<String> = account.command().iter().map(|w| w.to_string()).collect();
     let mut add = |more: &[&str]| words.extend(more.iter().map(|w| w.to_string()));
     match account {
         Account::Hobby | Account::Work => {
             add(&["-p", prompt, "--append-system-prompt", &guide]);
-            add(&["--add-dir", &location, "--permission-mode", "dontAsk"]);
+            for dir in std::iter::once(&location).chain(&others) {
+                add(&["--add-dir", dir]);
+            }
+            add(&["--permission-mode", "dontAsk"]);
             add(&["--restricted", "--strict-mcp-config"]);
             add(&["--no-session-persistence"]);
             add(&["--tools", "Read,Grep,Glob,Edit,Write,Bash"]);
@@ -135,16 +161,20 @@ fn words(map: &Map, account: Account, prompt: &str) -> Result<Vec<String>, Strin
             add(&[&format!("Edit(/{location}/**)")]);
             add(&[&format!("Bash({checker})")]);
             for command in ["diff", "log", "show"] {
-                add(&[
-                    &format!("Bash(git {command} *)"),
-                    &format!("Bash(git -C {} {command} *)", map.dir.display()),
-                ]);
+                add(&[&format!("Bash(git {command} *)")]);
+                for repo in &repos {
+                    add(&[&format!("Bash(git -C {repo} {command} *)")]);
+                }
             }
             add(&["--disallowedTools", "Bash(git * --output*)"]);
         }
         Account::Vibe => {
             let whole = format!("{guide}\n\n{prompt}");
-            add(&["-p", &whole, "--add-dir", &location, "--smart-approve"]);
+            add(&["-p", &whole]);
+            for dir in std::iter::once(&location).chain(&others) {
+                add(&["--add-dir", dir]);
+            }
+            add(&["--smart-approve"]);
         }
     }
     Ok(words)
@@ -189,14 +219,14 @@ mod tests {
     fn a_run_is_finished_once_its_pages_moved_on_even_when_they_fell_behind_again() {
         let mut map = Map::default();
         let first = job(&[("index", None)]);
-        assert!(first.is_unfinished(&map, &BTreeMap::new()));
+        assert!(first.is_unfinished(&map.pages, &BTreeMap::new()));
         let page = Page::parse("index", "---\ncommit: abc\n---\n");
         map.pages.insert("index".to_string(), page);
         let behind = BTreeMap::from([("index".to_string(), vec![String::new()])]);
-        assert!(!first.is_unfinished(&map, &behind));
-        assert!(job(&[("index", Some("abc"))]).is_unfinished(&map, &behind));
-        assert!(!job(&[("index", Some("abc"))]).is_unfinished(&map, &BTreeMap::new()));
-        assert!(!job(&[("index", Some("old"))]).is_unfinished(&map, &behind));
+        assert!(!first.is_unfinished(&map.pages, &behind));
+        assert!(job(&[("index", Some("abc"))]).is_unfinished(&map.pages, &behind));
+        assert!(!job(&[("index", Some("abc"))]).is_unfinished(&map.pages, &BTreeMap::new()));
+        assert!(!job(&[("index", Some("old"))]).is_unfinished(&map.pages, &behind));
     }
 
     #[test]

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::diff::{Diff, fingerprint};
 use crate::map::Place;
 
 /// What runs the agent of a map: Claude on the hobby or the work account, or Vibe, which
@@ -61,6 +62,8 @@ pub struct Start<'a> {
     pub guide: &'a str,
     /// What it starts working on right away; nothing without one.
     pub prompt: Option<&'a str>,
+    /// The difference the map is read against in this session.
+    pub diff: Option<&'a Diff>,
 }
 
 const ESCAPE: &str = "27";
@@ -92,7 +95,7 @@ fn detached(args: &[&str]) -> Command {
     command
 }
 
-fn session_name(dir: &Path) -> String {
+fn session_name(dir: &Path, diff: Option<&str>) -> String {
     let base = dir.file_name().and_then(|n| n.to_str()).unwrap_or("root");
     let safe = |c: char| {
         if c.is_alphanumeric() || "-_".contains(c) {
@@ -101,8 +104,17 @@ fn session_name(dir: &Path) -> String {
             '-'
         }
     };
-    let name: String = base.chars().map(safe).take(LONGEST_NAME).collect();
-    format!("hmap-{name}")
+    let Some(diff) = diff else {
+        let name: String = base.chars().map(safe).take(LONGEST_NAME).collect();
+        return format!("hmap-{name}");
+    };
+    let name: String = format!("{base}-{diff}").chars().map(safe).collect();
+    if name.chars().count() <= LONGEST_NAME {
+        return format!("hmap-{name}");
+    }
+    let short: String = name.chars().take(LONGEST_NAME - 7).collect();
+    let hash: String = fingerprint(&[name.as_bytes()]).chars().take(6).collect();
+    format!("hmap-{short}-{hash}")
 }
 
 /// Where what only holds until the next reboot is kept; it may not exist yet.
@@ -113,7 +125,7 @@ pub fn runtime() -> PathBuf {
         .join("hmap")
 }
 
-/// The locations of the maps that have a running session.
+/// The locations of the maps and of the diffs that have a running session.
 pub fn open_maps() -> BTreeSet<PathBuf> {
     let list = zellij(&["list-sessions", "--no-formatting"]).unwrap_or_default();
     list.lines()
@@ -125,6 +137,17 @@ pub fn open_maps() -> BTreeSet<PathBuf> {
             shows.lines().nth(1).map(PathBuf::from)
         })
         .collect()
+}
+
+/// Ends the session that shows `dir` with `diff`, if there is one.
+pub fn end(dir: &Path, diff: &Diff) -> Result<(), String> {
+    let session = session_name(dir, Some(diff.name()));
+    let shows = std::fs::read_to_string(runtime().join(format!("{session}.shows")));
+    let is_it = shows.is_ok_and(|s| s.lines().nth(1).map(Path::new) == Some(&diff.location));
+    if !is_it || is_live(&session).is_none() {
+        return Ok(());
+    }
+    zellij(&["delete-session", "--force", &session]).map(|_| ())
 }
 
 fn is_live(session: &str) -> Option<bool> {
@@ -147,6 +170,9 @@ fn agent_words(location: &str, start: &Start) -> Vec<String> {
         .map(|w| w.to_string())
         .collect();
     words.extend(["--add-dir", location].map(String::from));
+    for dir in start.diff.iter().flat_map(|d| [&d.location, &d.code]) {
+        words.extend(["--add-dir".to_string(), dir.display().to_string()]);
+    }
     match start.account {
         Account::Hobby | Account::Work => {
             words.extend(["--append-system-prompt", start.guide].map(String::from));
@@ -166,6 +192,10 @@ fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
     let args = words.collect::<Vec<_>>().join(" ");
     let [program, dir, location] = [program, dir, location].map(quoted);
     let agent = quoted(start.account.tab());
+    let diff = start
+        .diff
+        .map(|d| format!(" \"--diff\" {}", quoted(d.name())));
+    let diff = diff.unwrap_or_default();
     format!(
         "layout {{
     default_tab_template {{
@@ -176,7 +206,7 @@ fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
     }}
     tab name=\"map\" focus=true {{
         pane name=\"map\" cwd={dir} command={program} {{
-            args \"view\" {dir} \"--map\" {location}
+            args \"view\" {dir} \"--map\" {location}{diff}
         }}
     }}
     tab name={agent} {{
@@ -189,7 +219,7 @@ fn layout(program: &str, dir: &str, location: &str, start: &Start) -> String {
     )
 }
 
-/// Puts this terminal in the session for `dir`, creating it when absent. Inside another
+/// Puts this terminal in the session for `dir` and the diff it starts with, creating it when absent. Inside another
 /// zellij session the client is switched over; anywhere else this process is replaced.
 /// Returns only on error or after switching. A running session for another directory of
 /// the same name, another map or another account is an error.
@@ -200,11 +230,15 @@ pub fn enter(dir: &Path, location: &Path, start: &Start) -> Result<(), String> {
             .ok_or_else(|| format!("{} is not valid UTF-8", path.display()))
     };
     let (dir_text, location_text) = (text(dir)?, text(location)?);
-    let session = session_name(dir);
+    let session = session_name(dir, start.diff.map(Diff::name));
     let runtime = runtime();
     let shown = runtime.join(format!("{session}.shows"));
     let account = start.account.name();
-    let shows = format!("{dir_text}\n{location_text}\n{account}\n");
+    let shown_text = match start.diff {
+        Some(diff) => text(&diff.location)?,
+        None => location_text.clone(),
+    };
+    let shows = format!("{dir_text}\n{shown_text}\n{account}\n");
     let state = is_live(&session);
     if state == Some(true) {
         let running = std::fs::read_to_string(&shown).unwrap_or_default();
@@ -326,6 +360,21 @@ pub fn open_in_hx(place: &Place) -> Result<(), String> {
     Ok(())
 }
 
+/// Runs the command line `words` in `dir` in a floating pane that closes when it ends.
+pub fn open_floating(name: &str, words: &[String], dir: &Path) -> Result<(), String> {
+    if std::env::var_os("ZELLIJ_PANE_ID").is_none() {
+        return Err("not inside a zellij session".to_string());
+    }
+    let dir = dir.display().to_string();
+    let mut args = vec!["action", "new-pane", "--floating", "--close-on-exit"];
+    args.extend(["--name", name, "--cwd", &dir]);
+    args.extend([
+        "--width", "90%", "--height", "90%", "-x", "5%", "-y", "5%", "--",
+    ]);
+    args.extend(words.iter().map(String::as_str));
+    zellij(&args).map(|_| ())
+}
+
 fn quoted_argument(text: &str) -> String {
     if text.contains(char::is_whitespace) {
         format!("'{}'", text.replace('\'', "''"))
@@ -379,6 +428,7 @@ mod tests {
             account,
             guide: "g",
             prompt,
+            diff: None,
         };
         let work = layout(
             "hmap",
@@ -401,6 +451,7 @@ mod tests {
             account: Account::Vibe,
             guide: "g",
             prompt,
+            diff: None,
         };
         let asked = layout("hmap", "/d", "/m", &start(Some("p")));
         assert!(asked.contains("tab name=\"vibe\""));
@@ -412,8 +463,17 @@ mod tests {
 
     #[test]
     fn a_session_name_is_short_and_has_no_special_characters() {
-        assert_eq!(session_name(Path::new("/a/my repo.rs")), "hmap-my-repo-rs");
+        assert_eq!(
+            session_name(Path::new("/a/my repo.rs"), None),
+            "hmap-my-repo-rs"
+        );
         let long = format!("/a/{}", "x".repeat(90));
-        assert_eq!(session_name(Path::new(&long)).len(), 5 + LONGEST_NAME);
+        assert_eq!(session_name(Path::new(&long), None).len(), 5 + LONGEST_NAME);
+        let names = ["a", "b"].map(|d| session_name(Path::new(&long), Some(d)));
+        assert!(names.iter().all(|n| n.len() == 5 + LONGEST_NAME) && names[0] != names[1]);
+        assert_eq!(
+            session_name(Path::new("/a/city"), Some("x@y")),
+            "hmap-city-x-y"
+        );
     }
 }

@@ -9,6 +9,8 @@ pub struct Node {
     pub name: String,
     pub note: String,
     pub hot: bool,
+    /// A character drawn in front of the name.
+    pub sign: Option<char>,
     row: usize,
     col: usize,
 }
@@ -110,6 +112,7 @@ impl Diagram {
                 name,
                 note: note.trim().to_string(),
                 hot,
+                sign: None,
                 row,
                 col,
             });
@@ -269,7 +272,7 @@ impl Diagram {
         let mut picture = Picture::default();
         for (i, node) in self.nodes.iter().enumerate() {
             let y = picture.rows.len();
-            let mut row = glyphs(&node.name, Part::Name(i));
+            let mut row = glyphs(&node.signed(), Part::Name(i));
             if !node.note.is_empty() {
                 row.extend(glyphs(&format!("  {}", node.note), Part::Note(i)));
             }
@@ -298,8 +301,15 @@ impl Diagram {
 }
 
 impl Node {
+    fn signed(&self) -> String {
+        match self.sign {
+            Some(sign) => format!("{sign} {}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
     fn lines(&self, width: usize) -> Vec<(String, bool)> {
-        let name = wrap(&self.name, width).into_iter().map(|l| (l, true));
+        let name = wrap(&self.signed(), width).into_iter().map(|l| (l, true));
         let note = wrap(&self.note, width).into_iter().map(|l| (l, false));
         name.chain(note).collect()
     }

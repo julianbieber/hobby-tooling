@@ -9,15 +9,16 @@ use crate::map::INDEX;
 use crate::page::{Page, Target};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Change {
+pub enum Change {
     Added,
     Removed,
     Edited,
 }
 
-type Changes = BTreeMap<String, Change>;
+pub type Changes = BTreeMap<String, Change>;
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+/// What git prints for `args` in `dir`, without the last line break; none when it fails.
+pub fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -65,7 +66,8 @@ fn changes(dir: &Path, commit: &str, head: &str) -> Option<Changes> {
     Some(read_changes(&listed))
 }
 
-fn read_changes(listed: &str) -> Changes {
+/// Reads what `git diff --name-status --no-renames -z` lists.
+pub fn read_changes(listed: &str) -> Changes {
     let mut fields = listed.split('\0');
     let mut changes = Changes::new();
     while let (Some(status), Some(path)) = (fields.next(), fields.next()) {

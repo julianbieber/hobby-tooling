@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::diff::{Diff, NOTES, OWN};
+use crate::drift::Change;
 use crate::map::{INDEX, Map};
 
 /// A page that was asked for and is not written yet.
@@ -19,8 +21,10 @@ pub struct Request {
 
 impl Request {
     /// A request whose page name is not taken by a page of `map` or by one in `pending`.
+    /// While the notes of a diff are shown it is for a page of that diff.
     pub fn new(map: &Map, pending: &[Request], from: &str, concept: &str, details: &str) -> Self {
-        let base = slug(concept);
+        let own = map.noted().map(|_| OWN.to_string()).unwrap_or_default();
+        let base = format!("{own}{}", slug(concept));
         let taken =
             |name: &String| map.pages.contains_key(name) || pending.iter().any(|p| p.name == *name);
         let name = std::iter::once(base.clone())
@@ -42,9 +46,27 @@ impl Request {
         } else {
             self.details.as_str()
         };
+        let own = map.diff.as_ref().filter(|_| self.name.starts_with(OWN));
+        let (about, location, commit) = match own {
+            Some(diff) => (
+                format!(
+                    "\nThis page is about the difference: say how the concept works on the branch \
+                     and what the branch changes about it, compared with main. Read notes.md in \
+                     {location} too when it is there, and `{command}` for the code. Links to code \
+                     are relative to {code}.\n",
+                    location = diff.location.display(),
+                    command = diff.command(&map.dir),
+                    code = diff.code.display(),
+                ),
+                &diff.location,
+                Some(&diff.digest),
+            ),
+            None => (String::new(), &map.location, map.head.as_ref()),
+        };
         format!(
             "Write a new page of the repo map that expands the concept \"{concept}\" of the \
              page {from}.md. Read that page first, then the code.\n\
+             {about}\
              \n\
              What I want to know:\n{asked}\n\
              \n\
@@ -58,13 +80,11 @@ impl Request {
              Change no other page.",
             concept = self.concept,
             from = self.from,
-            file = map.location.join(format!("{}.md", self.name)).display(),
+            file = location.join(format!("{}.md", self.name)).display(),
             expands = quoted(&format!("{}.md#{}", self.from, self.concept)),
             request = quoted(&self.details),
-            commit = map
-                .head
-                .as_ref()
-                .map(|head| format!("commit: {head}\n"))
+            commit = commit
+                .map(|commit| format!("commit: {commit}\n"))
                 .unwrap_or_default(),
         )
     }
@@ -176,6 +196,118 @@ the checker prints nothing for the pages listed.",
     )
 }
 
+/// The request to write the notes of `diff` on `map`, or to write again what is in `behind`.
+pub fn notes(map: &Map, diff: &Diff, behind: &BTreeMap<String, Vec<String>>) -> String {
+    let sign = |change| match change {
+        Change::Added => '+',
+        Change::Removed => '-',
+        Change::Edited => '~',
+    };
+    let files = diff.files.iter().map(|f| {
+        let (sign, path) = (sign(f.change), &f.path);
+        format!("{sign} {path} (+{} -{})", f.added, f.removed)
+    });
+    let mut files: Vec<String> = files.take(MOST_FILES).collect();
+    if diff.files.len() > MOST_FILES {
+        files.push(format!("and {} more", diff.files.len() - MOST_FILES));
+    }
+    let touched: Vec<String> = diff
+        .touched()
+        .map(|(page, concept, _)| format!("- {page}.md#{concept}"))
+        .collect();
+    let touched = if touched.is_empty() {
+        "No section of the map links to code that changed.".to_string()
+    } else {
+        format!(
+            "These sections of the map link to code that changed, which does not mean that what \
+they say changed:\n{}",
+            touched.join("\n")
+        )
+    };
+    let others: Vec<String> = behind
+        .keys()
+        .filter(|name| *name != NOTES)
+        .map(|name| format!("- {name}.md"))
+        .collect();
+    let others = if others.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nThen bring these pages about the difference, in the same directory, up to date in \
+place, and set `commit: {}` in their front matter also when nothing else had to change:\n{}",
+            diff.digest,
+            others.join("\n")
+        )
+    };
+    format!(
+        "Write the notes on what the branch \"{label}\" changes compared with main. The person reads \
+the pages of the map in {map}, which describe main, and sees each note right under the section it \
+is about. So a note says only what is different on the branch.
+
+Read every page of the map first, then the difference:
+
+`{command}`
+
+Untracked files are not in its output; read them in {code}. The changed files:
+
+{files}
+
+{touched}
+
+Write {file}, replacing what is there, in one go, with this front matter and then the notes:
+
+---
+title: Notes
+commit: {digest}
+---
+
+One paragraph: what the branch does, for whom, and how far it is.
+
+## ~ index.md#The parts
+One to four sentences on what is different here, with links to the code.
+
+## + A name for it
+What is new and fits under no section of the map.
+
+- Every heading is a sign, a blank and `<page>.md#<heading or box>`, spelled exactly as on that \
+page. The sign is `+` for new, `~` for changed, `-` for removed.
+- Use the most specific section that covers a change, and one note per section. Only what no \
+section covers gets a heading of its own without a page.
+- Note what a reader of the map would now get wrong or miss: behaviour, structure, interfaces. \
+Leave out renames, formatting, tests and moved lines, unless they are what the branch is about. A \
+section whose code changed without its text being affected gets no note.
+- Say what it does now and what it did before, not which lines changed.
+- Links to code are relative to {code}; what the branch removed is linked as it is on main.
+- When the difference is empty or changes nothing the map is about, the paragraph says so.{others}
+
+Change no page of the map itself and no code. Finish when the checker prints nothing.",
+        label = diff.pointer.label,
+        map = map.location.display(),
+        command = diff.command(&map.dir),
+        code = diff.code.display(),
+        files = files.join("\n"),
+        file = diff.location.join(format!("{NOTES}.md")).display(),
+        digest = diff.digest,
+    )
+}
+
+const MOST_FILES: usize = 200;
+
+fn diff_guide(map: &Map, diff: &Diff) -> String {
+    format!(
+        "\n\nThis time the map is read against a branch, \"{label}\". The pages in {map} describe main \
+and stay as they are: never change them. Everything you write goes into {own}: `{NOTES}.md` with \
+the notes on the difference, and further pages about it, whose names start with `{OWN}`. In those, \
+code links are relative to {code}, the branch's version of the code, and `commit` is the text the \
+request gives you, not a git commit. `{command}` shows the difference.",
+        label = diff.pointer.label,
+        map = map.location.display(),
+        own = diff.location.display(),
+        code = diff.code.display(),
+        command = diff.command(&map.dir),
+    )
+}
+
 /// The first `most` of `reasons` in one line, and how many more there are.
 pub fn shortened(reasons: &[String], most: usize) -> String {
     let shown: Vec<&str> = reasons.iter().take(most).map(String::as_str).collect();
@@ -186,20 +318,31 @@ pub fn shortened(reasons: &[String], most: usize) -> String {
     }
 }
 
-/// The command line that checks the map at `location` of `dir`.
-pub fn checker(dir: &Path, location: &Path) -> Result<String, String> {
+fn checker(dir: &Path, location: &Path, diff: Option<&str>) -> Result<String, String> {
     let program = std::env::current_exe().map_err(|e| format!("own path: {e}"))?;
     Ok(format!(
-        "{} check {} --map {}",
+        "{} check {} --map {}{}",
         program.display(),
         dir.display(),
-        location.display()
+        location.display(),
+        diff.map(|name| format!(" --diff {name}"))
+            .unwrap_or_default()
     ))
 }
 
-/// The standing instructions for the agent of the map at `location` of `dir`.
-/// `checker` is the command line that checks the map.
-pub fn guide(dir: &Path, location: &Path, checker: &str) -> String {
+/// The standing instructions for the agent of `map`, and of its diff when it has one, and
+/// the command line that checks what it writes.
+pub fn standing(map: &Map) -> Result<(String, String), String> {
+    let diff = map.diff.as_ref();
+    let checker = checker(&map.dir, &map.location, diff.map(Diff::name))?;
+    let mut text = guide(&map.dir, &map.location, &checker);
+    if let Some(diff) = diff {
+        text.push_str(&diff_guide(map, diff));
+    }
+    Ok((text, checker))
+}
+
+fn guide(dir: &Path, location: &Path, checker: &str) -> String {
     format!(
         "You keep a repo map: markdown pages that give a person a high level understanding of \
 the code in {dir}. The pages are in {location}; index.md is the first. You are asked for further \

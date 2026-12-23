@@ -5,7 +5,7 @@
 | Type         | terminal app (ratatui) in its own zellij session             |
 | Binary       | `hmap`                                                       |
 | Owner        | @julianbieber                                                |
-| Dependencies | `zellij`, `hx`, `chobby` and `claude` on PATH; `vibe` for `--agent vibe` |
+| Dependencies | `zellij`, `hx`, `chobby` and `claude` on PATH; `vibe` for `--agent vibe`; `gh` for pull requests |
 | Status       | prototype                                                    |
 
 ## Description
@@ -22,9 +22,14 @@ hmap [<dir>] --map <location> [--profile <hobby|work>] [--agent <claude|vibe>]
 hmap view [<dir>] --map <location>   the viewer itself, which that session runs
 hmap check [<dir>] --map <location>  list what does not hold or is behind the code;
                                      exits 1 when something is
+hmap [<dir>] --map <location> --diff <worktree|branch|number>
+                                     read the map against that worktree, branch or pull
+                                     request; `view` and `check` take the name of one that
+                                     is there
 hmap list <maps> [--projects <dir>]...
                                      every map in the directory <maps>: how it stands
-                                     to its code, and open, refresh or make one
+                                     to its code, and open, refresh or make one, or
+                                     read one against a branch
 ```
 
 `<dir>` defaults to the current directory. `<location>` always has to be given; nothing
@@ -83,6 +88,8 @@ the ones they expand. The list keeps itself current.
 | `enter`, `#` | open the map in its session; outside zellij, detaching leads back to the list |
 | `r` | have the agent refresh the map, or write its first page when it has none |
 | `R` | refresh every map that is behind |
+| `d` | read the map against a branch, see below |
+| `x` | on a branch, twice: delete the notes on it; the branch stays |
 | `n` | make a map: pick a directory in one of the `--projects`, or type a path |
 | `c` | say which directory the map describes, and its account |
 | `Ü` / `Ä`, `space`, `PageUp` / `PageDown` | scroll the details |
@@ -100,6 +107,46 @@ with the last lines it printed; `r` asks again.
 **What a map is of** is in `map.json` beside its pages: the code directory, relative to the home
 directory, and the account. `hmap <dir> --map <location>` writes it when it is missing. A map
 without one reads `no code dir` until `c` names it.
+
+## Reading a map against a branch
+
+`d` in the list points the selected map at a worktree of its repository, which an aspect has
+too, or at an open pull request. What is picked becomes a row under the map, and an agent
+writes notes on what it changes in the background. The map still reads as main; its pages are
+never changed.
+
+**The picker goes by the state of the task** behind a worktree, as the hobby notes record it.
+It opens on open and blocked tasks and what belongs to no task; `tab` goes on to the blocked,
+the backlog, the finished and to all of them, and the title says how many are hidden. A worktree
+that is the same as main is left out.
+
+**In the viewer** a note stands in a coloured band under the section it is about: green `+` for
+new, yellow `~` for changed, red `-` for removed. Headings and boxes carry the same sign and
+colour. The index page starts with what the branch does and ends with what no section covers,
+`Not on the map`. Until the notes are written the signs are there already, on every section that
+links to code that changed.
+
+| key | does |
+| --- | --- |
+| `c` / `C` | to the next / previous change, across pages |
+| `a` | notes off and on |
+| `#` on a link in a note | open the branch's code in `hx`, main's for what the branch removed |
+| `d` | the git difference of the files the section links to, all of it when nothing is selected; `q` closes it |
+| `e` | ask about the section and what changes there; the answer is kept with the notes, not with the map |
+| `r` | have the notes written again once the branch has moved on |
+
+**Compared** is the last commit the branch shares with main with the worktree as it is on disk,
+uncommitted and untracked files included. A pull request is compared at its last commit, also
+when its base is another branch; its code is unpacked into `~/.cache/hmap`. An open list asks
+GitHub every five minutes whether the pull requests in it moved on, merged or closed.
+
+A diff is a directory `<location>/diffs/<name>/`:
+
+- `diff.json`: what it points at.
+- `notes.md`: the summary, then one section for each note, called `<sign> <page>.md#<heading or
+  box>`, or `<sign> <name>` for what no section covers. `commit` is a fingerprint of the
+  difference the notes were written for.
+- `+<name>.md`: a page asked for with `e`.
 
 ## Staying up to date
 
@@ -172,4 +219,8 @@ columns, and below that into a list.
 - The list has no key to stop a background run, and does not know of a refresh asked for in a
   map's session.
 - A name that no page links to is not in the list of names.
+- The state of a task is known only for worktrees under `~/fun_worktrees` and `~/fun_aspects`.
+- Any change to the difference makes its notes read as written for an earlier one, also a change
+  that no note is about.
+- The colours of the notes are made for a dark terminal.
 - Characters wider than one cell shift a diagram's borders.

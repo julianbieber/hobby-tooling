@@ -3,13 +3,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
+use crate::diff::{self, Access, Diff, NOTES, Subject};
 use crate::drift;
 use crate::job::{self, Job};
 use crate::map::{self, INDEX, Map};
 use crate::record::Record;
 use crate::session;
+use crate::tasks::{self, Tasks};
+
+const COMPARE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Default)]
 pub struct Entry {
@@ -22,6 +26,85 @@ pub struct Entry {
     pub age: Option<usize>,
     pub is_open: bool,
     pub job: Option<Job>,
+    /// What the map is pointed at, by name.
+    pub branches: Vec<Branch>,
+}
+
+/// One diff of a map.
+#[derive(Debug, Clone)]
+pub struct Branch {
+    pub location: PathBuf,
+    /// The error says why it cannot be read.
+    pub diff: Result<Diff, String>,
+    /// The state of the task it belongs to, when that is known.
+    pub task: Option<tasks::State>,
+    pub is_open: bool,
+    pub job: Option<Job>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    Broken,
+    Running,
+    /// The worktree is not on this machine.
+    Gone,
+    NotFetched,
+    Merged,
+    Closed,
+    /// The branch is the same as main.
+    Same,
+    /// The last run ended without writing what it was for.
+    Stopped,
+    Unwritten,
+    /// The branch changed since the notes were written.
+    MovedOn,
+    /// With the number of notes.
+    Noted(usize),
+}
+
+impl Branch {
+    pub fn standing(&self) -> Standing {
+        let Ok(diff) = &self.diff else {
+            return Standing::Broken;
+        };
+        if self.job.as_ref().is_some_and(|job| job.running) {
+            return Standing::Running;
+        }
+        if let Subject::Pr { state, .. } = &diff.pointer.subject {
+            match state.as_str() {
+                "MERGED" => return Standing::Merged,
+                "CLOSED" => return Standing::Closed,
+                _ => {}
+            }
+        }
+        match diff.access {
+            Access::Gone => return Standing::Gone,
+            Access::NotFetched => return Standing::NotFetched,
+            Access::Here => {}
+        }
+        if diff.files.is_empty() {
+            Standing::Same
+        } else if self.job.is_some() {
+            Standing::Stopped
+        } else if !diff.pages.contains_key(NOTES) {
+            Standing::Unwritten
+        } else if !diff.behind().is_empty() {
+            Standing::MovedOn
+        } else {
+            Standing::Noted(diff.notes.notes.len())
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match &self.diff {
+            Ok(diff) => diff.pointer.label.clone(),
+            Err(_) => {
+                let name = self.location.file_name();
+                name.map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,17 +142,15 @@ impl Entry {
     }
 }
 
-type Stamp = (
-    Option<Record>,
-    Option<String>,
-    Vec<(PathBuf, Option<SystemTime>, u64)>,
-);
+type Files = Vec<(PathBuf, Option<SystemTime>, u64)>;
+type Stamp = (Option<Record>, Option<String>, Files);
 
 /// Reads the maps of a directory again and again, and only what changed since the last
 /// time.
 #[derive(Debug)]
 pub struct Catalog {
     root: PathBuf,
+    branches: BTreeMap<PathBuf, (Files, Instant, Result<Diff, String>)>,
     known: BTreeMap<PathBuf, (Stamp, Entry)>,
 }
 
@@ -77,6 +158,7 @@ impl Catalog {
     pub fn new(root: PathBuf) -> Self {
         Catalog {
             root,
+            branches: BTreeMap::new(),
             known: BTreeMap::new(),
         }
     }
@@ -85,12 +167,14 @@ impl Catalog {
     /// one. A finished run is cleared once what it was for is done.
     pub fn scan(&mut self) -> Result<Vec<Entry>, String> {
         let open = session::open_maps();
+        let tasks = Tasks::of_user();
+        let mut branches = std::mem::take(&mut self.branches);
         let mut known = std::mem::take(&mut self.known);
         let mut found = Vec::new();
         for (name, location) in directories(&self.root)? {
             let record = Record::read(&location);
             let head = record.as_ref().and_then(|r| drift::head(&r.dir));
-            let files = files(&location);
+            let files = files_of(&location);
             let is_page = |path: &PathBuf| path.extension().is_some_and(|e| e == "md");
             if record.is_none() && !files.iter().any(|(path, ..)| is_page(path)) {
                 continue;
@@ -104,10 +188,24 @@ impl Catalog {
             entry.job = Job::read(&location);
             if let Some(job) = &entry.job
                 && !job.running
-                && !job.is_unfinished(&entry.map, &entry.behind)
+                && !job.is_unfinished(&entry.map.pages, &entry.behind)
             {
                 job::clear(&location);
                 entry.job = None;
+            }
+            entry.branches = Vec::new();
+            for at in diff::locations(&location).into_values() {
+                let now = files_of(&at);
+                let known = branches
+                    .remove(&at)
+                    .filter(|(old, read, _)| *old == now && read.elapsed() < COMPARE);
+                let (_, read, diff) = known.unwrap_or_else(|| {
+                    let diff = Diff::load(&entry.map.dir, &at, &entry.map.pages);
+                    (Files::new(), Instant::now(), diff)
+                });
+                let branch = branch(at.clone(), diff.clone(), &open, &tasks);
+                self.branches.insert(at, (now, read, diff));
+                entry.branches.push(branch);
             }
             self.known.insert(location, (stamp, entry.clone()));
             found.push(entry);
@@ -142,10 +240,38 @@ fn read(name: String, location: &Path, record: Option<Record>) -> Result<Entry, 
         map,
         is_open: false,
         job: None,
+        branches: Vec::new(),
     })
 }
 
-fn files(location: &Path) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
+fn branch(
+    location: PathBuf,
+    diff: Result<Diff, String>,
+    open: &BTreeSet<PathBuf>,
+    tasks: &Tasks,
+) -> Branch {
+    let mut job = Job::read(&location);
+    if let (Some(last), Ok(diff)) = (&job, &diff)
+        && !last.running
+        && !last.is_unfinished(&diff.pages, &diff.behind())
+    {
+        job::clear(&location);
+        job = None;
+    }
+    let task = diff.as_ref().ok().and_then(|d| match &d.pointer.subject {
+        Subject::Checkout(root) => tasks.of_checkout(root),
+        Subject::Pr { .. } => None,
+    });
+    Branch {
+        is_open: open.contains(&location),
+        location,
+        diff,
+        task,
+        job,
+    }
+}
+
+fn files_of(location: &Path) -> Files {
     let mut files: Vec<_> = std::fs::read_dir(location)
         .into_iter()
         .flatten()
