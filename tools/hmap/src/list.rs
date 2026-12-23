@@ -18,12 +18,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 
+use crate::board::{Board, Outcome as Chosen};
 use crate::catalog::{self, Branch, Catalog, Entry, Standing, State};
 use crate::diagram::wrap;
 use crate::diff::{self, Pointer, Subject};
+use crate::drift;
 use crate::job::{self, Job};
 use crate::map::{INDEX, Map};
-use crate::offer::{self, Filter, Offer};
+use crate::offer::{self, Card};
 use crate::pick::{Choice, Outcome, Picker};
 use crate::record::{Record, from_shown, shown};
 use crate::session::{self, Account};
@@ -51,51 +53,14 @@ enum Action {
 }
 
 enum News {
-    Offers(PathBuf, Vec<Offer>, Option<String>, bool),
+    Offers(PathBuf, Vec<Card>, Option<String>, bool),
     Status(String),
     Started(Child),
 }
 
-#[derive(Debug)]
 struct Pointing {
     map: PathBuf,
-    offers: Vec<Offer>,
-    filter: Filter,
-    is_looking: bool,
-    problem: Option<String>,
-    picker: Picker<Pointer>,
-}
-
-impl Pointing {
-    fn choices(&self) -> Vec<Choice<Pointer>> {
-        let shown = self.offers.iter();
-        let shown = shown.filter(|o| self.filter.lets_through(o.state));
-        shown
-            .map(|offer| {
-                let state = offer.state.map(|s| format!(" · task {}", s.name()));
-                Choice {
-                    label: offer.pointer.label.clone(),
-                    detail: format!("{}{}", offer.detail, state.unwrap_or_default()),
-                    to: offer.pointer.clone(),
-                }
-            })
-            .collect()
-    }
-
-    fn title(&self) -> String {
-        let hidden = self.offers.len() - self.choices().len();
-        let mut title = format!("Read against · tasks: {}", self.filter.name());
-        if hidden > 0 {
-            title.push_str(&format!(" · {hidden} hidden"));
-        }
-        if self.is_looking {
-            title.push_str(" · looking…");
-        }
-        if let Some(problem) = &self.problem {
-            title.push_str(&format!(" · {problem}"));
-        }
-        title
-    }
+    board: Board,
 }
 
 #[derive(Clone, Copy)]
@@ -202,17 +167,20 @@ fn watch_prs(root: &Path) {
 fn look(map: PathBuf, dir: PathBuf, out: &Sender<News>) {
     let out = out.clone();
     std::thread::spawn(move || {
-        let tasks = Tasks::of_user();
-        let (mut offers, mut problem) = match offer::from_worktrees(&dir, &tasks) {
+        let top = drift::git(&dir, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
+        let tasks = Tasks::of_user().of_repository(Path::new(&top));
+        let (mut offers, mut problem) = match offer::from_worktrees(&dir) {
             Ok(offers) => (offers, None),
             Err(message) => (Vec::new(), Some(message)),
         };
-        let _ = out.send(News::Offers(map.clone(), offers.clone(), None, true));
+        let first = offer::cards(&tasks, offers.clone());
+        let _ = out.send(News::Offers(map.clone(), first, None, true));
         match diff::open_prs(&dir) {
-            Ok(prs) => offer::add_prs(&mut offers, &prs, &dir, &tasks),
+            Ok(prs) => offer::add_prs(&mut offers, &prs),
             Err(_) => problem = problem.or(Some("no pull requests: gh failed".to_string())),
         }
-        let _ = out.send(News::Offers(map, offers, problem, false));
+        let cards = offer::cards(&tasks, offers);
+        let _ = out.send(News::Offers(map, cards, problem, false));
     });
 }
 
@@ -313,7 +281,7 @@ impl App {
                     if let Some(asking) = &mut self.asking {
                         asking.picker.add(&text);
                     } else if let Some(pointing) = &mut self.pointing {
-                        pointing.picker.add(&text);
+                        pointing.board.add(&text);
                     }
                     None
                 }
@@ -444,16 +412,12 @@ impl App {
     fn take_offers(
         &mut self,
         map: &Path,
-        offers: Vec<Offer>,
+        cards: Vec<Card>,
         problem: Option<String>,
         is_looking: bool,
     ) {
         if let Some(pointing) = self.pointing.as_mut().filter(|p| p.map == map) {
-            pointing.offers = offers;
-            pointing.problem = problem;
-            pointing.is_looking = is_looking;
-            let choices = pointing.choices();
-            pointing.picker.refresh(choices);
+            pointing.board.take(cards, problem, is_looking);
         }
     }
 
@@ -559,13 +523,10 @@ impl App {
                 self.status = Some("the code is not in a git repository with a commit".to_string());
             }
             _ => {
+                let title = format!("Read {} against", entry.name);
                 self.pointing = Some(Pointing {
                     map: map.clone(),
-                    offers: Vec::new(),
-                    filter: Filter::default(),
-                    is_looking: true,
-                    problem: None,
-                    picker: Picker::new(Vec::new()),
+                    board: Board::new(title),
                 });
                 return Some(Action::Look(map));
             }
@@ -574,21 +535,25 @@ impl App {
     }
 
     fn pointing_key(&mut self, code: KeyCode, control: bool) -> Option<Action> {
-        let pointing = self.pointing.as_mut()?;
-        if code == KeyCode::Tab {
-            pointing.filter = pointing.filter.next();
-            let choices = pointing.choices();
-            pointing.picker.refresh(choices);
-            return None;
-        }
-        let map = pointing.map.clone();
-        let outcome = pointing.picker.key(code, control);
-        if outcome != Outcome::Open {
-            self.pointing = None;
-        }
-        match outcome {
-            Outcome::Picked(pointer) => Some(Action::Point(map, pointer)),
-            Outcome::Open | Outcome::Closed => None,
+        let chosen = self.pointing.as_mut()?.board.key(code, control);
+        self.choose(chosen)
+    }
+
+    fn choose(&mut self, chosen: Chosen) -> Option<Action> {
+        match chosen {
+            Chosen::Open => None,
+            Chosen::Refused(message) => {
+                self.status = Some(message);
+                None
+            }
+            Chosen::Closed => {
+                self.pointing = None;
+                None
+            }
+            Chosen::Picked(pointer) => {
+                let map = self.pointing.take()?.map;
+                Some(Action::Point(map, pointer))
+            }
         }
     }
 
@@ -789,12 +754,9 @@ impl App {
             return None;
         }
         if let Some(pointing) = &mut self.pointing {
-            match mouse.kind {
-                MouseEventKind::ScrollDown => pointing.picker.step(true),
-                MouseEventKind::ScrollUp => pointing.picker.step(false),
-                _ => {}
-            }
-            return None;
+            self.status = None;
+            let chosen = pointing.board.mouse(mouse);
+            return self.choose(chosen);
         }
         match mouse.kind {
             MouseEventKind::ScrollDown if on_rows => self.select(self.index() + 1),
@@ -869,8 +831,8 @@ impl App {
             };
             asking.picker.draw(frame, body, &title, false);
         }
-        if let Some(pointing) = &self.pointing {
-            pointing.picker.draw(frame, body, &pointing.title(), false);
+        if let Some(pointing) = &mut self.pointing {
+            pointing.board.draw(frame, body);
         }
         frame.render_widget(self.footer(), foot);
     }
@@ -937,8 +899,8 @@ impl App {
         if let Some(status) = &self.status {
             return Line::styled(format!(" {status}"), YELLOW);
         }
-        let keys = if self.pointing.is_some() {
-            " type to narrow · ↑/↓ move · tab tasks by state · enter take · esc close"
+        let keys = if let Some(pointing) = &self.pointing {
+            pointing.board.keys()
         } else if matches!(self.selected(), Some(Listed::Branch(..))) {
             " ü/ä move · enter open · r write notes · d another branch · x drop · q quit"
         } else if self.asking.is_some() {
@@ -1419,31 +1381,19 @@ mod tests {
     }
 
     #[test]
-    fn branches_are_offered_by_the_state_of_their_task() {
-        use crate::tasks::State as Task;
+    fn a_branch_is_picked_from_the_cards_of_the_tasks() {
+        use crate::offer::tests::{offer, task};
         let mut app = with_branch(&[]);
         let map = PathBuf::from("/maps/city");
         let look = press(&mut app, KeyCode::Char('d'));
         assert_eq!(look, Some(Action::Look(map.clone())));
-        let offer = |label: &str, state| Offer::new(label, state);
-        let offers = vec![
-            offer("over", Some(Task::Done)),
-            offer("work", Some(Task::Open)),
-            offer("loose", None),
-        ];
-        app.take_offers(&map, offers, None, false);
-        let shown = screen(&mut app, 100);
-        assert!(shown.contains("tasks: current · 1 hidden") && shown.contains("work"));
-        assert!(!shown.contains("over"));
-        for _ in 0..3 {
-            press(&mut app, KeyCode::Tab);
-        }
-        assert!(screen(&mut app, 100).contains("task done"));
+        let tasks = [task("trams", crate::tasks::State::Open)];
+        let trams = offer("trams", "/w/trams");
+        let cards = offer::cards(&tasks, vec![trams.clone()]);
+        app.take_offers(&map, cards, None, false);
+        assert!(screen(&mut app, 100).contains("Read city against"));
         let picked = press(&mut app, KeyCode::Enter);
-        assert_eq!(
-            picked,
-            Some(Action::Point(map, offer("over", None).pointer))
-        );
+        assert_eq!(picked, Some(Action::Point(map, trams.pointer)));
         assert!(app.pointing.is_none());
     }
 }
