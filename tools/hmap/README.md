@@ -117,8 +117,8 @@ never changed.
 
 **The picker goes by the state of the task** behind a worktree, as the hobby notes record it.
 It opens on open and blocked tasks and what belongs to no task; `tab` goes on to the blocked,
-the backlog, the finished and to all of them, and the title says how many are hidden. A worktree
-that is the same as main is left out.
+the backlog, the finished and to all of them, and the title says how many are hidden. An aspect
+that has reported goes by the state of its task. A worktree without a change yet is offered last.
 
 **In the viewer** a note stands in a coloured band under the section it is about: green `+` for
 new, yellow `~` for changed, red `-` for removed. Headings and boxes carry the same sign and

@@ -190,6 +190,9 @@ impl Writer<'_> {
         let state = match (diff.access, own.map(|p| p.commit.as_ref())) {
             (Access::Gone, _) => Some("The worktree is gone"),
             (Access::NotFetched, _) => Some("The code of the pull request is not here"),
+            (Access::Here, None) if diff.files.is_empty() => {
+                Some("The branch is the same as main so far")
+            }
             (Access::Here, None) => Some("Not written yet; marked is what links to changed code"),
             (Access::Here, Some(commit)) if commit != Some(&diff.digest) => {
                 Some("The branch moved on since the notes were written")

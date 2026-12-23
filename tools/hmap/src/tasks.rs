@@ -13,7 +13,7 @@ pub enum State {
     Blocked,
     /// Parked by choice.
     Backlog,
-    /// Finished or dropped; for an aspect also reported or closed.
+    /// Finished or dropped. A reported aspect is not: it is in the state of its task.
     Done,
 }
 
@@ -97,7 +97,7 @@ impl Tasks {
         let aspect_state = aspect.as_ref().and_then(|a| a.get("state")?.as_str());
         let is = |name: &str| record.get(name).and_then(Value::as_bool) == Some(true);
         Some(
-            if is("done") || matches!(aspect_state, Some("done" | "reported" | "closed")) {
+            if is("done") || matches!(aspect_state, Some("done" | "closed")) {
                 State::Done
             } else if is("backlog") {
                 State::Backlog
@@ -137,6 +137,8 @@ mod tests {
         write("t/open/task.json", r#"{"done":false,"blocked":null}"#);
         write("t/open/aspects/a/aspect.json", r#"{"state":"reported"}"#);
         write("t/open/aspects/b/aspect.json", r#"{"state":"active"}"#);
+        write("t/open/aspects/c/aspect.json", r#"{"state":"done"}"#);
+        write("t/over/aspects/a/aspect.json", r#"{"state":"reported"}"#);
         write("t/over/task.json", r#"{"done":true,"backlog":true}"#);
         write("t/parked/task.json", r#"{"done":false,"backlog":true}"#);
         write("t/waits/task.json", r#"{"blocked":{"until":"2026-12-24"}}"#);
@@ -147,7 +149,9 @@ mod tests {
         );
         for (branch, state) in [
             ("open", Some(State::Open)),
-            ("open@a", Some(State::Done)),
+            ("open@a", Some(State::Open)),
+            ("open@c", Some(State::Done)),
+            ("over@a", Some(State::Done)),
             ("open@b", Some(State::Open)),
             ("over", Some(State::Done)),
             ("parked", Some(State::Backlog)),
@@ -160,7 +164,7 @@ mod tests {
         }
         let at = |path: &str| tasks.of_checkout(&home.join(path));
         assert_eq!(at("fun_worktrees/city/t/over"), Some(State::Done));
-        assert_eq!(at("fun_aspects/city/t/open/a"), Some(State::Done));
+        assert_eq!(at("fun_aspects/city/t/open/c"), Some(State::Done));
         assert_eq!(at("fun_aspects/city/t/open"), None);
         assert_eq!(at("elsewhere/city/t/over"), None);
         std::fs::remove_dir_all(&home).unwrap();
