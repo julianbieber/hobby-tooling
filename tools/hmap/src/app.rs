@@ -17,15 +17,19 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 
 use crate::diagram::wrap;
+use crate::diff::{File, NOTES, OWN};
 use crate::drift;
 use crate::expand::{self, Request};
+use crate::job::Job;
 use crate::layout::{Item, Kind, Layout, Look, lay_out};
 use crate::map::{INDEX, Map};
+use crate::notes::Mark;
 use crate::page::{Block as PageBlock, Target};
 use crate::pick::{Choice, Outcome, Picker};
 use crate::session;
 
 const RELOAD: Duration = Duration::from_secs(1);
+const COMPARE: Duration = Duration::from_secs(4);
 const MARGIN: u16 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,6 +59,8 @@ struct App {
     map: Map,
     seen: Fingerprint,
     checked: Instant,
+    compared: Instant,
+    is_written_elsewhere: bool,
     at: Spot,
     back: Vec<Spot>,
     pending: Vec<Request>,
@@ -93,6 +99,8 @@ impl App {
             behind: map.behind(),
             map,
             checked: Instant::now(),
+            compared: Instant::now(),
+            is_written_elsewhere: false,
             at: Spot {
                 page: INDEX.to_string(),
                 ..Spot::default()
@@ -109,6 +117,11 @@ impl App {
             quit: false,
         };
         app.seen = app.fingerprint();
+        app.is_written_elsewhere = app.runs_in_background();
+        let has_notes = |d: &crate::diff::Diff| d.pages.contains_key(NOTES);
+        if app.map.diff.as_ref().is_some_and(|d| !has_notes(d)) && !app.is_written_elsewhere {
+            app.refreshing.insert(NOTES.to_string(), None);
+        }
         app
     }
 
@@ -143,9 +156,16 @@ impl App {
         Ok(())
     }
 
+    fn runs_in_background(&self) -> bool {
+        let diff = self.map.diff.as_ref();
+        diff.is_some_and(|d| Job::read(&d.location).is_some_and(|job| job.running))
+    }
+
     fn fingerprint(&self) -> Fingerprint {
-        std::fs::read_dir(&self.map.location)
-            .into_iter()
+        let diff = self.map.diff.as_ref().map(|d| &d.location);
+        std::iter::once(&self.map.location)
+            .chain(diff)
+            .filter_map(|dir| std::fs::read_dir(dir).ok())
             .flatten()
             .flatten()
             .filter_map(|entry| {
@@ -157,13 +177,19 @@ impl App {
 
     fn reload(&mut self) {
         self.checked = Instant::now();
+        self.is_written_elsewhere = self.runs_in_background();
         let now = self.fingerprint();
-        if now == self.seen && drift::head(&self.map.dir) == self.map.head {
+        let is_due = self.map.diff.is_some() && self.compared.elapsed() >= COMPARE;
+        if !is_due && now == self.seen && drift::head(&self.map.dir) == self.map.head {
             return;
         }
-        match Map::load(&self.map.dir, &self.map.location) {
+        let diff = self.map.diff.as_ref().map(|d| d.location.clone());
+        let loaded = Map::load_with(&self.map.dir, &self.map.location, diff.as_deref());
+        self.compared = Instant::now();
+        match loaded {
             Ok(map) => {
-                self.map = map;
+                let hides_notes = self.map.hides_notes;
+                self.map = Map { hides_notes, ..map };
                 self.seen = now;
                 self.take_ready();
                 self.take_refreshed();
@@ -185,9 +211,9 @@ impl App {
 
     fn take_refreshed(&mut self) {
         self.behind = self.map.behind();
-        let (pages, behind) = (&self.map.pages, &self.behind);
+        let (map, behind) = (&self.map, &self.behind);
         self.refreshing.retain(|name, asked_at| {
-            behind.contains_key(name) && pages.get(name).is_some_and(|p| p.commit == *asked_at)
+            behind.contains_key(name) && map.page(name).and_then(|p| p.commit.clone()) == *asked_at
         });
     }
 
@@ -200,10 +226,16 @@ impl App {
     }
 
     fn refresh(&mut self) {
+        if self.is_written_elsewhere {
+            self.status = Some("the agent already writes the notes".to_string());
+            return;
+        }
         let behind = self.unasked();
         if behind.is_empty() {
             let nothing = if self.map.pages.is_empty() {
                 "this map has no pages yet"
+            } else if self.refreshing.is_empty() && self.map.diff.is_some() {
+                "the notes are up to date with the branch"
             } else if self.refreshing.is_empty() {
                 "no page is behind the code"
             } else {
@@ -212,9 +244,13 @@ impl App {
             self.status = Some(nothing.to_string());
             return;
         }
-        match session::ask_agent(&expand::refresh(&self.map, &behind)) {
+        let request = match &self.map.diff {
+            Some(diff) => expand::notes(&self.map, diff, &behind),
+            None => expand::refresh(&self.map, &behind),
+        };
+        match session::ask_agent(&request) {
             Ok(()) => {
-                let commit = |name| self.map.pages.get(name).and_then(|p| p.commit.clone());
+                let commit = |name: &str| self.map.page(name).and_then(|p| p.commit.clone());
                 let asked = behind.keys().map(|name| (name.clone(), commit(name)));
                 self.refreshing.extend(asked);
             }
@@ -259,6 +295,10 @@ impl App {
             KeyCode::Char('G') | KeyCode::End => self.scroll(isize::MAX / 2),
             KeyCode::Char('e') => self.begin_field(),
             KeyCode::Char('r') => self.refresh(),
+            KeyCode::Char('c') => self.next_change(true),
+            KeyCode::Char('C') => self.next_change(false),
+            KeyCode::Char('a') => self.toggle_notes(),
+            KeyCode::Char('d') => self.show_difference(),
             KeyCode::Char('s') => self.open_list(List::Sections),
             KeyCode::Char('p') => self.open_list(List::Pages),
             KeyCode::Char('S') => self.open_list(List::Names),
@@ -288,6 +328,92 @@ impl App {
             KeyCode::Char(c) if !control => typed.push(c),
             _ => {}
         }
+    }
+
+    fn toggle_notes(&mut self) {
+        if self.map.diff.is_none() {
+            self.status = Some("this map is not read against a branch".to_string());
+            return;
+        }
+        let concept = self.selected().and_then(|i| i.concept.clone());
+        let above = self
+            .selected()
+            .map(|i| i.first_row.saturating_sub(self.at.scroll));
+        self.map.hides_notes = !self.map.hides_notes;
+        self.lay_out();
+        let same = |i: &Item| i.concept == concept && matches!(i.kind, Kind::Heading | Kind::Node);
+        self.at.selected = concept
+            .as_ref()
+            .and_then(|_| self.layout.items.iter().rposition(same));
+        if let (Some(item), Some(above)) = (self.selected(), above) {
+            self.at.scroll = item.first_row.saturating_sub(above);
+            self.scroll(0);
+        }
+    }
+
+    fn next_change(&mut self, forward: bool) {
+        if self.map.noted().is_none() {
+            self.status = Some("no notes are shown".to_string());
+            return;
+        }
+        let stops = |layout: &Layout| -> Vec<(usize, usize)> {
+            let items = layout.items.iter().enumerate();
+            let changes = items.filter(|(_, item)| item.is_change);
+            changes
+                .map(|(index, item)| (index, item.first_row))
+                .collect()
+        };
+        let here = stops(&self.layout);
+        let next = match (self.at.selected, forward) {
+            (Some(at), true) => here.iter().find(|(i, _)| *i > at),
+            (Some(at), false) => here.iter().rfind(|(i, _)| *i < at),
+            (None, true) => here.iter().find(|(_, row)| *row >= self.at.scroll),
+            (None, false) => here.iter().rfind(|(_, row)| *row < self.at.scroll),
+        };
+        if let Some((index, _)) = next {
+            self.jump(&self.at.page.clone(), Some(*index));
+            return;
+        }
+        let pages: Vec<String> = self.pages().into_iter().map(|c| c.to.page).collect();
+        let at = pages.iter().position(|p| *p == self.at.page).unwrap_or(0);
+        let others: Vec<&String> = if forward {
+            pages.iter().skip(at + 1).collect()
+        } else {
+            pages.iter().take(at).rev().collect()
+        };
+        let found = others.into_iter().find_map(|page| {
+            let stops = stops(&self.laid_out(page));
+            let stop = if forward { stops.first() } else { stops.last() };
+            Some((page.clone(), stop?.0))
+        });
+        match found {
+            Some((page, index)) => self.jump(&page, Some(index)),
+            None if forward => self.status = Some("no further change".to_string()),
+            None => self.status = Some("no earlier change".to_string()),
+        }
+    }
+
+    fn show_difference(&mut self) {
+        let Some(diff) = &self.map.diff else {
+            self.status = Some("this map is not read against a branch".to_string());
+            return;
+        };
+        let concept = self.selected().and_then(|i| i.concept.as_ref());
+        let files: Vec<&File> = match concept {
+            Some(concept) => diff.changed(&self.map.linked(&self.at.page, concept)),
+            None => diff.files.iter().collect(),
+        };
+        if files.is_empty() {
+            let nothing = match concept {
+                Some(concept) => format!("nothing that {concept} links to changed"),
+                None => "the branch does not differ from main".to_string(),
+            };
+            self.status = Some(nothing);
+            return;
+        }
+        let shown = if concept.is_some() { files } else { Vec::new() };
+        let (words, dir) = diff.viewer(&self.map.dir, &shown);
+        self.status = session::open_floating("difference", &words, &dir).err();
     }
 
     fn ask(&mut self, concept: &str, details: &str) {
@@ -368,10 +494,12 @@ impl App {
     }
 
     fn pages(&self) -> Vec<Choice<Jump>> {
+        let is_shown = |name: &&String| self.map.noted().is_some() || !name.starts_with(OWN);
         let mut choices: Vec<Choice<Jump>> = self
             .map
             .pages
             .iter()
+            .filter(|(name, _)| is_shown(name))
             .map(|(name, page)| Choice {
                 label: page.title.clone(),
                 detail: {
@@ -381,8 +509,13 @@ impl App {
                         .behind
                         .contains_key(name)
                         .then_some(", behind the code");
+                    let changes = match self.map.changes(name) {
+                        0 => String::new(),
+                        1 => ", 1 change".to_string(),
+                        number => format!(", {number} changes"),
+                    };
                     format!(
-                        "{name}.md{}{}",
+                        "{name}.md{}{}{changes}",
                         expands.unwrap_or_default(),
                         behind.unwrap_or_default()
                     )
@@ -575,6 +708,18 @@ impl App {
         };
         match item.kind {
             Kind::Heading => self.status = Some("e expands this heading".to_string()),
+            Kind::Note => {
+                self.status = Some("d shows the difference, e asks about it".to_string());
+            }
+            Kind::Concept { page, concept } => {
+                let items = self.laid_out(&page).items;
+                let is_it = |kind: Kind| {
+                    let is_it = |i: &Item| i.kind == kind && i.concept.as_ref() == Some(&concept);
+                    items.iter().position(is_it)
+                };
+                let to = is_it(Kind::Heading).or_else(|| is_it(Kind::Node));
+                self.jump(&page, to);
+            }
             Kind::Node => {
                 let name = item.concept.unwrap_or_default();
                 let heading = self.layout.items.iter().position(|i| {
@@ -589,7 +734,7 @@ impl App {
             Kind::Link(Target::Code { path, name }) => {
                 let opened = self
                     .map
-                    .locate(&path, name.as_deref())
+                    .locate(item.side, &path, name.as_deref())
                     .and_then(|place| session::open_in_hx(&place));
                 self.status = opened.err();
             }
@@ -635,11 +780,14 @@ impl App {
         let inner = usize::from(frame.area().width.saturating_sub(4)).max(1);
         let lines = typed.map(|t| wrap(&format!("{t}█"), inner));
         let field_height = lines.as_ref().map_or(0, |l| l.len().clamp(3, 10) + 2);
-        let [body, field, footer] = frame.area().layout(&ratatui::layout::Layout::vertical([
-            Constraint::Min(1),
-            Constraint::Length(u16::try_from(field_height).unwrap_or(5)),
-            Constraint::Length(1),
-        ]));
+        let head_height = u16::from(self.map.diff.is_some());
+        let [head, body, field, footer] =
+            frame.area().layout(&ratatui::layout::Layout::vertical([
+                Constraint::Length(head_height),
+                Constraint::Min(1),
+                Constraint::Length(u16::try_from(field_height).unwrap_or(5)),
+                Constraint::Length(1),
+            ]));
         self.area = Rect {
             x: body.x + MARGIN,
             width: body.width.saturating_sub(2 * MARGIN),
@@ -658,7 +806,9 @@ impl App {
                     let joined = p.joins.is_some_and(|(a, b)| {
                         self.at.selected == Some(a) || self.at.selected == Some(b)
                     });
-                    Span::styled(p.text.as_str(), style(p.look, selected, joined))
+                    let look = style(p.look, selected, joined);
+                    let tint = p.tint.map_or(Style::new(), |m| Style::new().bg(band(m)));
+                    Span::styled(p.text.as_str(), tint.patch(look))
                 });
                 Line::from(spans.collect::<Vec<_>>())
             })
@@ -681,7 +831,27 @@ impl App {
             };
             picker.draw(frame, body, title, *list == List::Sections);
         }
+        if let Some(line) = self.header() {
+            let bar = Style::new().bg(Color::Indexed(236));
+            frame.render_widget(Paragraph::new(line).style(bar), head);
+        }
         frame.render_widget(self.footer(), footer);
+    }
+
+    fn header(&self) -> Option<Line<'static>> {
+        let diff = self.map.diff.as_ref()?;
+        let bold = Style::new().add_modifier(Modifier::BOLD);
+        let notes = if self.map.hides_notes {
+            "main alone: a shows the notes"
+        } else if self.is_written_elsewhere || self.refreshing.contains_key(NOTES) {
+            "the agent is writing the notes…"
+        } else {
+            "c/C changes · a notes off · d difference"
+        };
+        Some(Line::from(vec![
+            Span::styled(format!(" {} → main ", diff.pointer.label), bold),
+            Span::styled(notes, Style::new().fg(Color::Gray)),
+        ]))
     }
 
     fn laid_out(&self, page: &str) -> Layout {
@@ -732,7 +902,20 @@ impl App {
         };
         let behind = self.behind.len() - self.refreshing.len();
         if behind > 0 {
-            let note = format!(" {} behind the code: r refreshes ", pages(behind));
+            let note = match &self.map.diff {
+                Some(_) if self.is_written_elsewhere => String::new(),
+                Some(_) if !self.behind.contains_key(NOTES) => {
+                    format!(
+                        " {} about the branch behind it: r refreshes ",
+                        pages(behind)
+                    )
+                }
+                Some(diff) if diff.pages.contains_key(NOTES) => {
+                    " the branch moved on: r writes the notes again ".to_string()
+                }
+                Some(_) => " no notes yet: r has them written ".to_string(),
+                None => format!(" {} behind the code: r refreshes ", pages(behind)),
+            };
             spans.push(Span::styled(note, yellow));
         }
         if !self.refreshing.is_empty() {
@@ -741,6 +924,22 @@ impl App {
         }
         spans.push(Span::styled(keys, dim));
         Line::from(spans)
+    }
+}
+
+fn band(mark: Mark) -> Color {
+    match mark {
+        Mark::New => Color::Rgb(16, 44, 24),
+        Mark::Changed => Color::Rgb(46, 40, 12),
+        Mark::Removed => Color::Rgb(54, 20, 22),
+    }
+}
+
+fn accent(mark: Mark) -> Color {
+    match mark {
+        Mark::New => Color::LightGreen,
+        Mark::Changed => Color::LightYellow,
+        Mark::Removed => Color::LightRed,
     }
 }
 
@@ -762,6 +961,7 @@ fn style(look: Look, selected: bool, joined: bool) -> Style {
         Look::Line => plain.fg(Color::Gray),
         Look::Fault => plain.fg(Color::Red),
         Look::Pending => plain.fg(Color::Yellow),
+        Look::Mark(mark) => plain.fg(accent(mark)).add_modifier(Modifier::BOLD),
     };
     match look {
         Look::Border if selected => plain.fg(Color::Yellow).add_modifier(Modifier::BOLD),
@@ -945,5 +1145,59 @@ see [[more]]
         assert!(app.pending.is_empty());
         press(&mut app, "n");
         assert_eq!(app.at.page, "more");
+    }
+
+    fn compared(notes: &[(&str, &str)]) -> App {
+        let mut app = app(PAGE);
+        let diff = crate::diff::Diff::of_pages(std::path::Path::new("/d"), "t", notes);
+        app.map.diff = Some(diff.with_mark("index", "Cities", Mark::Changed));
+        app.behind = app.map.behind();
+        app.lay_out();
+        app
+    }
+
+    #[test]
+    fn changes_are_visited_across_pages_and_back() {
+        let notes = "---\ncommit: now\n---\n## ~ index.md#Cities\na\n## ~ more.md#More\nb";
+        let mut app = compared(&[(NOTES, notes)]);
+        press(&mut app, "c");
+        assert_eq!(
+            (app.at.page.as_str(), concept(&app)),
+            ("index", Some("Cities"))
+        );
+        press(&mut app, "c");
+        assert_eq!(
+            (app.at.page.as_str(), concept(&app)),
+            ("more", Some("More"))
+        );
+        press(&mut app, "c");
+        assert_eq!(app.status.as_deref(), Some("no further change"));
+        press(&mut app, "C");
+        assert_eq!(
+            (app.at.page.as_str(), concept(&app)),
+            ("index", Some("Cities"))
+        );
+        press(&mut app, "a");
+        assert_eq!(app.selected().map(|i| &i.kind), Some(&Kind::Heading));
+        press(&mut app, "c");
+        assert_eq!(app.status.as_deref(), Some("no notes are shown"));
+    }
+
+    #[test]
+    fn before_there_are_notes_the_sections_with_changed_code_are_visited() {
+        let mut app = compared(&[]);
+        press(&mut app, "c");
+        assert_eq!(app.selected().map(|i| &i.kind), Some(&Kind::Heading));
+        assert_eq!(concept(&app), Some("Cities"));
+        assert!(app.footer().to_string().contains("no notes yet"));
+    }
+
+    #[test]
+    fn a_question_about_a_difference_is_answered_beside_the_map() {
+        let app = compared(&[]);
+        let request = Request::new(&app.map, &[], "index", "Cities", "");
+        assert_eq!(request.name, "+cities");
+        let message = request.message(&app.map);
+        assert!(message.contains("/d/+cities.md") && message.contains("\ncommit: now\n"));
     }
 }

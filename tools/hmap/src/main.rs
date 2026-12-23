@@ -4,20 +4,26 @@
 mod app;
 mod catalog;
 mod diagram;
+mod diff;
 mod drift;
 mod expand;
 mod job;
 mod layout;
 mod list;
 mod map;
+mod notes;
+mod offer;
 mod page;
 mod pick;
 mod record;
 mod session;
+mod tasks;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::diff::{NOTES, Pointer, Subject};
+use crate::job::Job;
 use crate::map::{INDEX, Map};
 use crate::record::Record;
 use crate::session::{Account, Start};
@@ -31,14 +37,19 @@ usage:
                                        the agent is the one recorded in the map, else
                                        Claude on the hobby account; Vibe is hobby only.
                                        It writes the first page when the map has none
+       [--diff <worktree|branch|number>]
+                                       read the map against that worktree, branch or pull
+                                       request: main's pages with notes on what it changes.
+                                       The pages stay as they are; also for view and check
   hmap view [<dir>] --map <location>   the viewer itself, which that session runs
   hmap check [<dir>] --map <location>  list every link, diagram and page that does not
                                        hold, and every page that is behind the committed
                                        code; exits 1 when there is one
   hmap list <maps> [--projects <dir>]...
                                        every map in the directory <maps>, one directory
-                                       each: open, refresh and make maps from there; new
-                                       ones are offered for the directories in <dir>
+                                       each: open, refresh and make maps from there, and
+                                       point them at a branch; new ones are offered for
+                                       the directories in <dir>
 
 A map is a directory of markdown pages that starts with index.md.";
 
@@ -79,14 +90,14 @@ fn main() -> ExitCode {
             }
         };
     }
-    let (mode, dir, location) = match parse(&args) {
+    let asked = match parse(&args) {
         Ok(parsed) => parsed,
         Err(message) => {
             tracing::error!("{message}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
-    match run(&mode, &dir, &location) {
+    match run(&asked) {
         Ok(code) => code,
         Err(message) => {
             tracing::error!("{message}");
@@ -95,7 +106,15 @@ fn main() -> ExitCode {
     }
 }
 
-fn parse(args: &[String]) -> Result<(Mode, PathBuf, PathBuf), String> {
+#[derive(Debug, PartialEq, Eq)]
+struct Asked {
+    mode: Mode,
+    dir: PathBuf,
+    location: PathBuf,
+    diff: Option<String>,
+}
+
+fn parse(args: &[String]) -> Result<Asked, String> {
     let (mode, rest) = match args.split_first() {
         Some((first, rest)) if first == "view" => (Mode::View, rest),
         Some((first, rest)) if first == "check" => (Mode::Check, rest),
@@ -104,11 +123,16 @@ fn parse(args: &[String]) -> Result<(Mode, PathBuf, PathBuf), String> {
     let is_entered = mode == Mode::Enter(None);
     let mut dir = None;
     let mut location = None;
+    let mut diff = None;
     let (mut profile, mut agent) = (None, None);
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--map" => location = rest.next().map(PathBuf::from),
+            "--diff" => {
+                let named = rest.next().filter(|name| !name.starts_with('-'));
+                diff = Some(named.ok_or("--diff takes a worktree, a branch or a number")?);
+            }
             "--profile" if is_entered => {
                 let named = rest.next().and_then(|name| Account::from_name(name));
                 profile = Some(
@@ -141,7 +165,12 @@ fn parse(args: &[String]) -> Result<(Mode, PathBuf, PathBuf), String> {
     } else {
         mode
     };
-    Ok((mode, dir.unwrap_or_else(|| PathBuf::from(".")), location))
+    Ok(Asked {
+        mode,
+        dir: dir.unwrap_or_else(|| PathBuf::from(".")),
+        location,
+        diff: diff.cloned(),
+    })
 }
 
 fn parse_list(args: &[String]) -> Result<(PathBuf, Vec<PathBuf>), String> {
@@ -174,13 +203,79 @@ fn list_maps(maps: &Path, projects: &[PathBuf]) -> Result<(), String> {
     list::run(real(maps)?, projects?)
 }
 
-fn run(mode: &Mode, dir: &Path, location: &Path) -> Result<ExitCode, String> {
-    let dir = real(dir)?;
-    if matches!(mode, Mode::Enter(..)) {
+fn find_diff(dir: &Path, location: &Path, named: &str, make: bool) -> Result<PathBuf, String> {
+    if let Some(known) = diff::locations(location).remove(named) {
+        return Ok(known);
+    }
+    if !make {
+        return Err(format!("the map has no diff called {named}"));
+    }
+    let pointer = if let Ok(number) = named.trim_start_matches('#').parse() {
+        diff::pr(dir, number)?.pointer()
+    } else {
+        let worktrees = offer::worktrees(dir)?;
+        let path = Path::new(named).canonicalize().ok();
+        let found = worktrees.into_iter().find(|w| {
+            w.branch.as_deref() == Some(named)
+                || path.as_ref().is_some_and(|p| p.starts_with(&w.root))
+        });
+        let found = found.ok_or_else(|| {
+            format!(
+                "{named} is no worktree of {} and no branch checked out in one",
+                dir.display()
+            )
+        })?;
+        Pointer {
+            label: found.label(),
+            subject: Subject::Checkout(found.root),
+        }
+    };
+    let at = diff::create(location, &pointer)?;
+    diff::fetch(dir, &at)?;
+    Ok(at)
+}
+
+fn enter(map: &Map, account: Option<Account>) -> Result<(), String> {
+    let recorded = Record::read(&map.location);
+    let account = account
+        .or(recorded.as_ref().map(|r| r.account))
+        .unwrap_or_default();
+    if recorded.is_none() {
+        let dir = map.dir.clone();
+        Record { dir, account }.write(&map.location)?;
+    }
+    let (guide, _) = expand::standing(map)?;
+    let prompt = match &map.diff {
+        Some(diff) => {
+            let is_written = diff.pages.contains_key(NOTES)
+                || Job::read(&diff.location).is_some_and(|job| job.running);
+            (!is_written).then(|| expand::notes(map, diff, &map.behind()))
+        }
+        None => (!map.pages.contains_key(INDEX)).then(|| expand::first_page(map)),
+    };
+    let start = Start {
+        account,
+        guide: &guide,
+        prompt: prompt.as_deref(),
+        diff: map.diff.as_ref(),
+    };
+    session::enter(&map.dir, &map.location, &start)
+}
+
+fn run(asked: &Asked) -> Result<ExitCode, String> {
+    let (mode, location) = (&asked.mode, &asked.location);
+    let dir = real(&asked.dir)?;
+    let is_entered = matches!(mode, Mode::Enter(..));
+    if is_entered {
         std::fs::create_dir_all(location).map_err(|e| format!("{}: {e}", location.display()))?;
     }
     let location = real(location)?;
-    let map = Map::load(&dir, &location)?;
+    let diff = asked.diff.as_deref();
+    let diff = diff.map(|named| find_diff(&dir, &location, named, is_entered));
+    let map = Map::load_with(&dir, &location, diff.transpose()?.as_deref())?;
+    if map.diff.is_some() && !map.pages.contains_key(INDEX) {
+        return Err("the map has no pages yet that a difference could be read on".to_string());
+    }
     match mode {
         Mode::View => app::run(map)?,
         Mode::Check => {
@@ -192,24 +287,7 @@ fn run(mode: &Mode, dir: &Path, location: &Path) -> Result<ExitCode, String> {
                 return Ok(ExitCode::FAILURE);
             }
         }
-        Mode::Enter(account) => {
-            let recorded = Record::read(&location);
-            let account = account
-                .or(recorded.as_ref().map(|r| r.account))
-                .unwrap_or_default();
-            if recorded.is_none() {
-                let dir = dir.clone();
-                Record { dir, account }.write(&location)?;
-            }
-            let guide = expand::guide(&dir, &location, &expand::checker(&dir, &location)?);
-            let first_page = expand::first_page(&map);
-            let start = Start {
-                account,
-                guide: &guide,
-                prompt: (!map.pages.contains_key(INDEX)).then_some(first_page.as_str()),
-            };
-            session::enter(&dir, &location, &start)?;
-        }
+        Mode::Enter(account) => enter(&map, *account)?,
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -219,7 +297,21 @@ mod tests {
     use super::*;
 
     fn parsed(args: &[&str]) -> Result<(Mode, PathBuf, PathBuf), String> {
-        parse(&args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>())
+        let asked = parse(&args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>())?;
+        Ok((asked.mode, asked.dir, asked.location))
+    }
+
+    #[test]
+    fn a_diff_can_be_named_wherever_a_map_is() {
+        let diff = |args: &[&str]| {
+            parse(&args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>()).map(|a| a.diff)
+        };
+        let named = Ok(Some("161".to_string()));
+        assert_eq!(diff(&["--map", "m", "--diff", "161"]), named);
+        assert_eq!(diff(&["check", "--diff", "161", "--map", "m"]), named);
+        assert_eq!(diff(&["--map", "m"]), Ok(None));
+        assert!(diff(&["--map", "m", "--diff"]).is_err());
+        assert!(diff(&["--diff", "--map", "m"]).is_err());
     }
 
     #[test]
