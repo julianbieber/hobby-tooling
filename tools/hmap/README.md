@@ -115,10 +115,23 @@ too, or at an open pull request. What is picked becomes a row under the map, and
 writes notes on what it changes in the background. The map still reads as main; its pages are
 never changed.
 
-**The picker goes by the state of the task** behind a worktree, as the hobby notes record it.
-It opens on open and blocked tasks and what belongs to no task; `tab` goes on to the blocked,
-the backlog, the finished and to all of them, and the title says how many are hidden. An aspect
-that has reported goes by the state of its task. A worktree without a change yet is offered last.
+**The picker shows tasks as `hdash` does**: one card per task with its title, topic, last
+activity and session, the line it waits on, and its aspects with kind, state and goal, in the
+order of `hdash`. A finished aspect that is not checked out is left out. What is not checked out
+and has no open pull request is dim and cannot be picked. Worktrees and pull requests that belong
+to no task come last.
+
+| key | does |
+| --- | --- |
+| `ü` / `ä`, `Ü` / `Ä`, `PageUp` / `PageDown` | move |
+| `enter`, `#` | read the map against what is selected |
+| `/` | filter by text: `enter` keeps it, `esc` clears it |
+| `d` | show finished tasks too |
+| `b` | show the backlog instead |
+| `esc`, `ö`, `q` | close |
+
+The chips under them narrow the cards by state and by session, with a click. Chips of one group
+are alternatives. A click on a row selects it, a second one picks it.
 
 **In the viewer** a note stands in a coloured band under the section it is about: green `+` for
 new, yellow `~` for changed, red `-` for removed. Headings and boxes carry the same sign and
@@ -219,7 +232,9 @@ columns, and below that into a list.
 - The list has no key to stop a background run, and does not know of a refresh asked for in a
   map's session.
 - A name that no page links to is not in the list of names.
-- The state of a task is known only for worktrees under `~/fun_worktrees` and `~/fun_aspects`.
+- Tasks are known only for repositories under `~/fun_repos`; elsewhere the picker lists worktrees
+  and pull requests.
+- A session that stopped without saying so reads `busy` in the picker, where `hdash` notices.
 - Any change to the difference makes its notes read as written for an earlier one, also a change
   that no note is about.
 - The colours of the notes are made for a dark terminal.

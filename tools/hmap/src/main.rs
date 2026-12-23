@@ -2,6 +2,7 @@
 //! they describe, in a zellij session of its own.
 
 mod app;
+mod board;
 mod catalog;
 mod diagram;
 mod diff;

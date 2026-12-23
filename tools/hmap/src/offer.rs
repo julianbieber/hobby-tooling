@@ -1,11 +1,11 @@
 //! What a map can be pointed at: the worktrees of its repository and the open pull
-//! requests, each with the state of the task behind it.
+//! requests, sorted under the tasks they belong to.
 
 use std::path::{Path, PathBuf};
 
 use crate::diff::{self, Pointer, Pr, Subject};
 use crate::drift::{self, git};
-use crate::tasks::{State, Tasks};
+use crate::tasks::{Session, State, Task};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -51,96 +51,167 @@ fn read_worktrees(listed: &str) -> Vec<Worktree> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
     pub pointer: Pointer,
-    /// What it is and how much of it there is.
-    pub detail: String,
-    /// The state of the task it belongs to; none when no task is known.
-    pub state: Option<State>,
-    branch: Option<String>,
-}
-
-#[cfg(test)]
-impl Offer {
-    pub fn new(label: &str, state: Option<State>) -> Self {
-        Offer {
-            pointer: Pointer {
-                label: label.to_string(),
-                subject: Subject::Checkout(PathBuf::from("/work").join(label)),
-            },
-            detail: String::new(),
-            state,
-            branch: Some(label.to_string()),
-        }
-    }
-}
-
-/// Which offers are shown, by the state of their task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Filter {
-    /// Open and blocked tasks, and what belongs to no task.
-    #[default]
-    Current,
-    Only(State),
-    All,
-}
-
-impl Filter {
-    pub fn next(self) -> Self {
-        match self {
-            Filter::Current => Filter::Only(State::Blocked),
-            Filter::Only(State::Blocked) => Filter::Only(State::Backlog),
-            Filter::Only(State::Backlog) => Filter::Only(State::Done),
-            Filter::Only(_) => Filter::All,
-            Filter::All => Filter::Current,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Filter::Current => "current",
-            Filter::Only(state) => state.name(),
-            Filter::All => "all",
-        }
-    }
-
-    pub fn lets_through(self, state: Option<State>) -> bool {
-        match self {
-            Filter::Current => !matches!(state, Some(State::Backlog | State::Done)),
-            Filter::Only(only) => state == Some(only),
-            Filter::All => true,
-        }
-    }
+    /// How far it is from main.
+    pub size: String,
+    /// The branch, and none for a detached worktree.
+    pub branch: Option<String>,
+    /// The number of its open pull request.
+    pub pr: Option<u64>,
 }
 
 /// The worktrees, those that differ from main first.
-pub fn from_worktrees(dir: &Path, tasks: &Tasks) -> Result<Vec<Offer>, String> {
+pub fn from_worktrees(dir: &Path) -> Result<Vec<Offer>, String> {
     let offers = worktrees(dir)?.into_iter().filter_map(|worktree| {
         let head = drift::head(&worktree.root)?;
         let (_, commits) = diff::base(dir, &head)?;
         let status = git(&worktree.root, &["status", "--porcelain"])?;
-        let dirty = status.lines().count();
-        let label = worktree.label();
-        let is_aspect = label.contains('@');
-        let mut facts = vec![if is_aspect { "aspect" } else { "worktree" }.to_string()];
-        facts.extend(counted(commits, "commit"));
-        facts.extend(counted(dirty, "file").map(|files| format!("{files} not committed")));
-        let is_same = commits == 0 && dirty == 0;
+        let dirty = counted(status.lines().count(), "file");
+        let mut facts: Vec<String> = counted(commits, "commit").into_iter().collect();
+        facts.extend(dirty.map(|files| format!("{files} not committed")));
+        let is_same = facts.is_empty();
         if is_same {
             facts.push("same as main so far".to_string());
         }
         let offer = Offer {
             pointer: Pointer {
-                label,
+                label: worktree.label(),
                 subject: Subject::Checkout(worktree.root.clone()),
             },
-            detail: facts.join(" · "),
-            state: tasks.of_checkout(&worktree.root),
+            size: facts.join(" · "),
             branch: worktree.branch,
+            pr: None,
         };
         Some((is_same, offer))
     });
     let mut offers: Vec<(bool, Offer)> = offers.collect();
     offers.sort_by_key(|(is_same, _)| *is_same);
     Ok(offers.into_iter().map(|(_, offer)| offer).collect())
+}
+
+/// Adds the open pull requests `prs`. One whose branch is among `offers` already is named
+/// there and not offered twice.
+pub fn add_prs(offers: &mut Vec<Offer>, prs: &[Pr]) {
+    for pr in prs {
+        let same = |o: &&mut Offer| o.branch.as_deref() == Some(pr.branch.as_str());
+        if let Some(offer) = offers.iter_mut().find(same) {
+            offer.pr = Some(pr.number);
+            continue;
+        }
+        offers.push(Offer {
+            pointer: pr.pointer(),
+            size: "not checked out".to_string(),
+            branch: Some(pr.branch.clone()),
+            pr: Some(pr.number),
+        });
+    }
+}
+
+/// One line of a card, which can be picked when it has an offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub name: String,
+    pub facts: Vec<String>,
+    pub goal: Option<String>,
+    pub waiting: Option<String>,
+    pub session: Option<Session>,
+    pub offer: Option<Offer>,
+}
+
+/// A task with what a map can be pointed at in it, or, without a task, what belongs to none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    pub task: Option<Task>,
+    pub rows: Vec<Row>,
+}
+
+impl Card {
+    fn rank(&self) -> u8 {
+        let Some(task) = &self.task else {
+            return 10;
+        };
+        let session = task.any_session();
+        let is_here = self.rows.iter().any(|r| r.offer.is_some());
+        let has_pr = self
+            .rows
+            .iter()
+            .flat_map(|r| &r.offer)
+            .any(|o| o.pr.is_some());
+        match task.state {
+            State::Done => 9,
+            _ if session.is_some_and(|s| s.is_idle) => 0,
+            _ if session.is_some() && !task.is_ready && !has_pr => 4,
+            _ if !is_here => 8,
+            State::Blocked => 6,
+            _ if task.is_ready => 2,
+            _ if has_pr => 3,
+            _ => 5,
+        }
+    }
+}
+
+/// Sorts `offers` under `tasks`. The order is that of `hdash`: a task whose session waits for
+/// the user first, a finished one last, and the latest activity first among equals. A finished
+/// aspect that is not checked out is left out.
+pub fn cards(tasks: &[Task], mut offers: Vec<Offer>) -> Vec<Card> {
+    let mut take = |root: &Path, branch: &str| {
+        let is_it = |o: &Offer| match &o.pointer.subject {
+            Subject::Checkout(at) => at == root,
+            Subject::Pr { .. } => o.branch.as_deref() == Some(branch),
+        };
+        let at = offers.iter().position(is_it)?;
+        Some(offers.remove(at))
+    };
+    let mut cards: Vec<Card> = Vec::new();
+    for task in tasks {
+        let mut rows = vec![Row {
+            name: "whole task".to_string(),
+            facts: task.phase.iter().cloned().collect(),
+            goal: None,
+            waiting: None,
+            session: task.session,
+            offer: take(&task.root, &task.name),
+        }];
+        let mut aspects: Vec<_> = task.aspects.iter().collect();
+        aspects.sort_by_key(|a| a.is_finished());
+        for aspect in aspects {
+            let offer = take(&aspect.root, &format!("{}@{}", task.name, aspect.name));
+            if offer.is_none() && aspect.is_finished() {
+                continue;
+            }
+            let mut facts = vec![aspect.kind.clone(), aspect.state.clone()];
+            facts.extend(aspect.phase.clone());
+            facts.retain(|f| !f.is_empty());
+            rows.push(Row {
+                name: aspect.name.clone(),
+                facts,
+                goal: aspect.goal.clone(),
+                waiting: aspect.waiting.clone(),
+                session: aspect.session,
+                offer,
+            });
+        }
+        cards.push(Card {
+            task: Some(task.clone()),
+            rows,
+        });
+    }
+    let rows: Vec<Row> = offers
+        .into_iter()
+        .map(|offer| Row {
+            name: offer.pointer.label.clone(),
+            facts: Vec::new(),
+            goal: None,
+            waiting: None,
+            session: None,
+            offer: Some(offer),
+        })
+        .collect();
+    if !rows.is_empty() {
+        cards.push(Card { task: None, rows });
+    }
+    let latest = |card: &Card| std::cmp::Reverse(card.task.as_ref().and_then(|t| t.active));
+    cards.sort_by_key(|card| (card.rank(), latest(card)));
+    cards
 }
 
 fn counted(number: usize, what: &str) -> Option<String> {
@@ -151,27 +222,8 @@ fn counted(number: usize, what: &str) -> Option<String> {
     }
 }
 
-/// Adds the open pull requests `prs` of the repository of `dir`. One whose branch is among
-/// `offers` already is named there and not offered twice.
-pub fn add_prs(offers: &mut Vec<Offer>, prs: &[Pr], dir: &Path, tasks: &Tasks) {
-    let project = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    for pr in prs {
-        let same = |o: &&mut Offer| o.branch.as_deref() == Some(pr.branch.as_str());
-        if let Some(offer) = offers.iter_mut().find(same) {
-            offer.detail.push_str(&format!(" · PR #{}", pr.number));
-            continue;
-        }
-        offers.push(Offer {
-            pointer: pr.pointer(),
-            detail: format!("PR · {} · not checked out", pr.branch),
-            state: tasks.of_branch(project, &pr.branch),
-            branch: Some(pr.branch.clone()),
-        });
-    }
-}
-
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     #[test]
@@ -182,30 +234,97 @@ mod tests {
         assert_eq!(labels, ["main", "b c", "t@x"]);
     }
 
-    #[test]
-    fn finished_and_parked_tasks_are_offered_only_when_asked_for() {
-        let states = [
-            None,
-            Some(State::Open),
-            Some(State::Blocked),
-            Some(State::Backlog),
-            Some(State::Done),
-        ];
-        let mut filter = Filter::default();
-        let mut seen = Vec::new();
-        for _ in 0..5 {
-            let shown = states.iter().map(|s| u8::from(filter.lets_through(*s)));
-            seen.push((filter.name(), shown.collect::<Vec<_>>()));
-            filter = filter.next();
+    pub fn task(name: &str, state: State) -> Task {
+        Task {
+            name: name.to_string(),
+            topic: "t".to_string(),
+            root: PathBuf::from("/w").join(name),
+            title: name.to_string(),
+            state,
+            is_ready: false,
+            phase: None,
+            waiting: None,
+            active: None,
+            session: None,
+            aspects: Vec::new(),
         }
-        let expected = [
-            ("current", vec![1, 1, 1, 0, 0]),
-            ("blocked", vec![0, 0, 1, 0, 0]),
-            ("backlog", vec![0, 0, 0, 1, 0]),
-            ("done", vec![0, 0, 0, 0, 1]),
-            ("all", vec![1, 1, 1, 1, 1]),
+    }
+
+    pub fn offer(label: &str, root: &str) -> Offer {
+        Offer {
+            pointer: Pointer {
+                label: label.to_string(),
+                subject: Subject::Checkout(PathBuf::from(root)),
+            },
+            size: "1 commit".to_string(),
+            branch: Some(label.to_string()),
+            pr: None,
+        }
+    }
+
+    pub fn aspect(task: &str, name: &str, state: &str) -> crate::tasks::Aspect {
+        crate::tasks::Aspect {
+            name: name.to_string(),
+            root: PathBuf::from("/a").join(task).join(name),
+            kind: "code".to_string(),
+            state: state.to_string(),
+            goal: Some(format!("the goal of {name}")),
+            phase: None,
+            waiting: None,
+            session: None,
+        }
+    }
+
+    #[test]
+    fn offers_lie_under_their_task_and_the_rest_comes_last() {
+        let mut trams = task("trams", State::Open);
+        trams.aspects = vec![
+            aspect("trams", "bell", "reported"),
+            aspect("trams", "gone", "done"),
+            aspect("trams", "later", "open"),
         ];
-        assert_eq!(seen, expected);
-        assert_eq!(filter, Filter::Current);
+        let mut asks = task("asks", State::Blocked);
+        asks.session = Some(Session {
+            is_idle: true,
+            since: std::time::UNIX_EPOCH,
+        });
+        let tasks = [
+            task("over", State::Done),
+            task("away", State::Open),
+            trams,
+            asks,
+        ];
+        let offers = vec![
+            offer("trams@bell", "/a/trams/bell"),
+            offer("spike", "/x/spike"),
+            offer("trams", "/w/trams"),
+            offer("over", "/w/over"),
+        ];
+        let read: Vec<(String, Vec<(String, bool)>)> = cards(&tasks, offers)
+            .into_iter()
+            .map(|card| {
+                let rows = card.rows.into_iter().map(|r| (r.name, r.offer.is_some()));
+                (
+                    card.task.map(|t| t.name).unwrap_or_default(),
+                    rows.collect(),
+                )
+            })
+            .collect();
+        let row = |name: &str, is_here| (name.to_string(), is_here);
+        let expected = [
+            ("asks", vec![row("whole task", false)]),
+            (
+                "trams",
+                vec![
+                    row("whole task", true),
+                    row("later", false),
+                    row("bell", true),
+                ],
+            ),
+            ("away", vec![row("whole task", false)]),
+            ("over", vec![row("whole task", true)]),
+            ("", vec![row("spike", true)]),
+        ];
+        assert_eq!(read, expected.map(|(name, rows)| (name.to_string(), rows)));
     }
 }
