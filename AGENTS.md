@@ -405,7 +405,7 @@ hand over through files in the record dir (`interface.md`, the plan,
 a queue of aspects and held a variant of all of it for a code aspect; a task
 either ran the stages itself or handed them to aspects.
 
-### Two sittings, and a page only I write
+### Two sittings, and a page in my words
 
 My attention is taken twice per code aspect: at **`frame`** before any code,
 and at **`land`** on a draft PR whose CI is already green. `plan`, `implement`
@@ -418,8 +418,10 @@ and `verify` between them do not stop; a design choice is recorded in
 with the headings `Now` and `Afterwards` — how the part this task touches works
 today, and what will be true once it is done (`notes/hobby-tooling/llm_workflow/composable/business-context.md`,
 `## model-from-the-task`, `## understanding-one-page`, `## predict-in-frame`).
-Every sentence is mine; I may dictate it, and what I say is written down as
-said. `land` compares `Afterwards` with the code. `Alt i` opens the page of the
+It is seeded with the sentences of the brief that fit those headings, copied
+rather than composed, because an empty page asked me to repeat the brief and I
+avoided writing it. The rest is mine; I may dictate it, and what I say is
+written down as said. `land` compares `Afterwards` with the code. `Alt i` opens the page of the
 focused tab's aspect (`bin/zj-understanding`).
 
 It replaces the component models: one page per concept under

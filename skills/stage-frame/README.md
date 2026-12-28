@@ -34,8 +34,9 @@ it was the wrong shape: they build on each other
 (`notes/hobby-tooling/llm_workflow/questions/business-context.md`,
 `## interactive`, `## round-shape`). So they come as small themed rounds with
 no cap: the first holds what decides whether other questions exist, and each
-later one is derived from the recorded answers. The done-when is asked in the
-first round when the issue does not state it. A choice between shapes is asked
+later one is derived from the recorded answers. The done-when mostly follows
+from the brief without much interpretation, so it is taken from there and
+printed for correction; it is asked only when the brief leaves it open. A choice between shapes is asked
 as lettered options with their costs; a fact only I hold stays an open
 question.
 
@@ -65,6 +66,12 @@ the code afterwards is what makes it last.
 this stage (`## predict-in-frame`). I may dictate it: what I say is written
 down as I said it.
 
+The page starts with the sentences of the brief that fit its headings. Starting
+empty, it asked me to repeat parts of what I had just written in the brief, and
+so I avoided writing it. The seed is copied, not composed: a sentence the agent
+made up under `Afterwards` would be compared with the code at `land` as if it
+were my prediction.
+
 It replaces the component models, one page per concept in
 `notes/<project>/models/`, kept true for the default branch by a sync at the
 start of every task and a fold after every merge. Reading up on the whole of a
@@ -74,8 +81,8 @@ and nothing maintains them.
 **It is a conversation I lead, not a form**
 (`notes/hobby-tooling/llm_workflow/understanding_document/business-context.md`,
 `## discussion-not-quiz`, `## my-questions-lead`): the agent answers what I
-ask, and never drafts the page, because writing it is the part that makes it
-last.
+ask, and beyond the seed never drafts the page, because writing it is the part
+that makes it last.
 
 `Alt i` in a zellij session opens the page of the tab's aspect
 (`bin/zj-understanding`).
