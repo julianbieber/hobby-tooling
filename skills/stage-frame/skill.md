@@ -42,16 +42,21 @@ move, and per `review:` standard whose subject it touches. None → say nothing.
 
 ## 3. Done-when
 
-One observation: what I do, and what I then see. Copied from the brief or
-`issue.md` when they state one, otherwise asked open in the first round.
-Recorded as `done_when`.
+One observation: what I do, and what I then see. Recorded as `done_when`.
+
+Take it from the brief or `issue.md` whenever they state it or it follows from
+what they ask for, in their words as far as possible. That is the usual case
+and is not a question: print `done when: <observation>` with the first thing
+printed at a stop, and I correct it there if it is wrong. Ask it, open, in the
+first round only when the text leaves room for observations that would mean
+different work.
 
 ## 4. Business rounds
 
 Skipped when the record says `no_context`. Ask what only I can tell, in rounds
 of one to three questions on one theme; the first round holds what decides
-whether other questions exist (scope, the decision the rest hang off, the
-done-when).
+whether other questions exist (scope, the decision the rest hang off, and the
+done-when when step 3 could not derive it).
 
 - Each question is anchored to something named, is one question (never two
   joined by *and*), and carries a `what I found:` line or an explicit blank.
@@ -99,7 +104,7 @@ make true, before the code exists — and comparing that with the code at
 `land` — is what makes it last.
 
 `understanding.md` in the record dir is **mine**: every sentence in it is my
-words. Create it at once, so there is a file to open:
+words or copied from the brief. Create it at once, so there is a file to open:
 
 ```markdown
 ---
@@ -114,16 +119,28 @@ tags:
 ## Afterwards
 ```
 
-Print its full path, from `/home` on, alone on its line, and ask: *"Under Now,
+**Seed it from the brief** and `issue.md`, so that I do not repeat what I
+already wrote: a sentence on how the part works today goes under `Now`, one on
+what should be true once the task is done under `Afterwards`. Copy the
+sentences; change only what one needs to stand alone under its heading
+(*"should be"* → *"is"*, a pronoun → its noun). Leave out instructions, reasons
+and anything that fits neither heading. Add nothing from the code or from your
+own reading; a heading the brief says nothing about stays empty. A page that
+already holds text is not seeded again.
+
+Print its full path, from `/home` on, alone on its line, then the seeded
+sentences under their headings, and ask: *"Seeded from the brief. Under Now,
 how the part this task touches works today; under Afterwards, what will be
-true once it is done. Only what matters for this task. Ask me anything first.
-Edit the file, or say it here and I write your words into it. Say `done` when
-it stands, or `skip`."* That is a stop, for as many turns as I take.
+true once it is done. Only what matters for this task: correct it, and add what
+is missing. Ask me anything first. Edit the file, or say it here and I write
+your words into it. Say `done` when it stands, or `skip`."* With nothing
+seeded, leave out the first sentence. That is a stop, for as many turns as I
+take.
 
 - **My questions lead.** Answer the one I asked, directly, in prose, with the
   `file:line` it rests on, and stop there. Never explain what I did not ask
-  about, never answer with a test question, never draft text for the page, not
-  as a suggestion either.
+  about, never answer with a test question, and beyond the seed never draft
+  text for the page, not as a suggestion either.
 - **What I say for the page is written down as I said it**, under the heading
   I name or the one it plainly belongs to. I may be dictating: correct only a
   name from the code that the transcription garbled, and say which. Nothing is
@@ -132,7 +149,8 @@ it stands, or `skip`."* That is a stop, for as many turns as I take.
   which sentence does not match, what the code does and where; I fix it or say
   it stands. `Afterwards` is my prediction: judge nothing in it.
   `frame.page: "done"`.
-- **`skip`** → `frame.page: "skipped"`, and the empty file is removed.
+- **`skip`** → `frame.page: "skipped"`, and the file is removed, seed
+  included.
 
 ## Exit
 
