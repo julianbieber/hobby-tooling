@@ -61,6 +61,23 @@ Two places hold one, in every shape:
 a question came from with `see` rather than writing its path into a verdict.
 `hresearch search --links-to <card>` lists the cards linking to one.
 
+## What I have open
+
+Run `hresearch focus` before the first `new`. It prints `<path>:<line>:<col>` for
+each file I have on screen in Helix, `(cursor)` marking the one I am in, and
+nothing when there is none.
+
+- When my question leans on what I am looking at ("this shader", "here", "this
+  function") or leaves the engine, crate, language or version open, read those
+  files around the line given and answer for what they use. A file that has
+  nothing to do with the question is ignored, and so is one that is itself a
+  research card, unless I ask about that card.
+- A `maybe` line is a guess at a file name that was cut off: use it only when the
+  file fits the question.
+- The question still goes to `new` verbatim. What the files settled is said in
+  the verdict, by `path:line`, so the card reads without knowing what was open.
+- When `focus` fails, go on without it.
+
 ## 0. Pick the shape
 
 `hresearch new "<question verbatim>"` decides the shape and reports it on

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hresearch::card::{self, Context, Model, Shape, Source};
+use hresearch::focus::{self, File};
 use hresearch::layout::{EXT, card_paths};
 use hresearch::store::{self, Store, is_pinned};
 use hresearch::{Error, Filter, Index, Layout, lock};
@@ -14,6 +15,7 @@ use lexopt::ValueExt;
 
 const USAGE: &str = "\
 usage: hresearch <command>
+  focus
   new \"<question>\" [--shape card|matrix|figure] [--seed <card>]
   fetch <dir> <url>
   render <dir> [-]
@@ -25,6 +27,8 @@ usage: hresearch <command>
   refresh
   stale [--lock <Cargo.lock>]
   retract <card.hresearch> \"<reason>\"";
+
+const MAX_GUESSES: usize = 5;
 
 const STOPWORDS: [&str; 25] = [
     "how",
@@ -112,6 +116,10 @@ fn run(layout: &Layout) -> Run {
     };
     let cmd = cmd.string()?;
     match cmd.as_str() {
+        "focus" => {
+            let [] = values::<0>(&mut parser)?;
+            cmd_focus()
+        }
         "new" => cmd_new(layout, &mut parser),
         "fetch" => {
             let [dir, url] = values::<2>(&mut parser)?;
@@ -226,6 +234,30 @@ fn load_sources(dir: &Path) -> Result<Vec<Source>, Fail> {
         }
         Err(_) => Ok(Vec::new()),
     }
+}
+
+fn cmd_focus() -> Run {
+    for shown in focus::on_screen()? {
+        let at = format!("{}:{}", shown.line, shown.column);
+        let mark = if shown.focused { "  (cursor)" } else { "" };
+        match shown.file {
+            File::Known(path) => println!("{}:{at}{mark}", path.display()),
+            File::Unclear {
+                shown: name,
+                candidates,
+            } => {
+                println!("{name}…:{at}{mark}  (name cut off or not on disk)");
+                if candidates.len() > MAX_GUESSES {
+                    println!("  {} files fit", candidates.len());
+                } else {
+                    for path in candidates {
+                        println!("  maybe {}", path.display());
+                    }
+                }
+            }
+        }
+    }
+    Ok(0)
 }
 
 fn cmd_new(layout: &Layout, parser: &mut lexopt::Parser) -> Run {
