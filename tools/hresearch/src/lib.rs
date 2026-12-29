@@ -3,6 +3,7 @@
 //! written only by this crate, so every reader shares one definition of it.
 
 pub mod card;
+pub mod focus;
 pub mod index;
 pub mod layout;
 pub mod lock;

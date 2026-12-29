@@ -373,6 +373,7 @@ Rules `render` enforces:
 ## Commands
 
 ```
+hresearch focus                     the files on screen in hx beside the caller
 hresearch new "<question>" [--shape card|matrix|figure] [--seed <card>]
                                      create the sources dir, print its path
 hresearch fetch <dir> <url>         fetch and store a source, print its id (`(cached)` when served from the store)
@@ -390,6 +391,16 @@ hresearch stale [--lock <Cargo.lock>]
 hresearch retract <card.hresearch> "<reason>"
                                      hide a wrong card from search, space S and stale
 ```
+
+`focus` prints `<path>:<line>:<col>` for every split of every `hx` pane in the
+caller's zellij tab, `(cursor)` marking the split each `hx` has focused. It
+prints nothing, and exits 0, outside zellij or with no `hx` in the tab. Helix
+reports its open files nowhere, so this reads the pane's screen: buffers not in a
+split are not seen, and the statusline has to be `mode, spinner` / `file-name` /
+`diagnostics, selections, position, …` with the mode names `NORMAL`, `INSERT` and
+`SELECT`. A narrow split cuts its file name off; the name is then matched against
+the repo's files and the names in the buffer line. When several fit, each is
+printed as a `maybe` line, or only their number when there are more than five.
 
 `check` prints `shape: card`, `shape: matrix` or `shape: figure` first, then
 shape-specific lines: a card's `slots:`/`claims:`, a matrix's
