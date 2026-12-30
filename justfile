@@ -293,7 +293,7 @@ install-vibe: _root-notice
 install-mcps:
     #!/usr/bin/env bash
     set -euo pipefail
-    for d in just-mcp lsp-mcp tree-extract session-mail; do
+    for d in just-mcp lsp-mcp tree-extract session-mail hwt-mcp; do
         echo "  building $d"
         cargo install --path "{{REPO_ROOT}}/mcps/$d" --locked
     done
@@ -312,6 +312,7 @@ install-mcps:
     add tree-extract hobby-tree-extract-mcp
     add just-mcp     hobby-just-mcp
     add session-mail hobby-session-mail-mcp
+    add hwt          hobby-hwt-mcp
     echo ""
     CLAUDE_CONFIG_DIR="{{CONFIG_DIR}}" claude mcp list
 
@@ -426,6 +427,7 @@ test:
     cd mcps/lsp-mcp && cargo test --locked
     cd mcps/tree-extract && cargo test --locked
     cd mcps/session-mail && cargo test --locked
+    cd mcps/hwt-mcp && cargo test --locked
     cd tools/hdash && cargo test --workspace --locked
     cd tools/hatlas && cargo test --locked
     cd tools/hlib && cargo test --locked

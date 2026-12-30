@@ -187,8 +187,10 @@ else
 fi
 echo ""
 echo "MCP servers"
-n_mcp=$(CLAUDE_CONFIG_DIR="$CFG" claude mcp list 2>/dev/null | grep -c 'Connected' || true)
+mcp_list=$(CLAUDE_CONFIG_DIR="$CFG" claude mcp list 2>/dev/null || true)
+n_mcp=$(grep -c 'Connected' <<<"$mcp_list" || true)
 [ "${n_mcp:-0}" -gt 0 ] && ok "$n_mcp connected" || warn "none connected" "just install-mcps"
+if grep -q '^hwt:.*Connected' <<<"$mcp_list"; then ok "hwt connected (tasks, aspects, sessions)"; else bad "hwt MCP server not connected (the stage skills call nothing else)" "just install-mcps"; fi
 if command -v hmail >/dev/null 2>&1; then ok "hmail on PATH (session mail)"; else bad "hmail not on PATH (the stage skills wait and message through it)" "just install-mcps"; fi
 
 echo ""
@@ -213,8 +215,8 @@ else
         sed -n '/^trusted/,/\]/p' "$VIBE_DIR/trusted_folders.toml" 2>/dev/null | grep -qF "\"$(readlink -m "$t")\"" || vtrust_missing+=("$t")
     done
     [ "${#vtrust_missing[@]}" -eq 0 ] && ok "hobby trees trusted" || bad "not trusted: ${vtrust_missing[*]}" "just install-vibe"
-    n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract|session-mail)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
-    [ "${n_vmcp:-0}" -eq 4 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/4 hobby MCP servers in config.toml" "just install-mcps install-vibe"
+    n_vmcp=$(grep -cE '^command = ".*/hobby-(just|lsp|tree-extract|session-mail|hwt)-mcp"' "$VIBE_DIR/config.toml" 2>/dev/null || true)
+    [ "${n_vmcp:-0}" -eq 5 ] && ok "hobby MCP servers in config.toml" || bad "${n_vmcp:-0}/5 hobby MCP servers in config.toml" "just install-mcps install-vibe"
     vsk_missing=() vsk_foreign=()
     for src in "$HERE"/../skills/*/skill.md; do
         n=$(basename "$(dirname "$src")")
