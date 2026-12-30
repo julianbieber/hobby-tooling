@@ -28,6 +28,8 @@ Two sessions in one worktree share a name, and the first to read a message has i
   | `not_running` | it gets the mail when it starts |
 
 - `mail_inbox()` — the unread mail, which then counts as read.
+- `mail_when(body, command)` — `hmail when`, below; `command` is the program and its arguments
+  as a list.
 
 ## CLI
 

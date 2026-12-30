@@ -42,6 +42,10 @@ pub enum MailError {
     Serialize(#[from] serde_json::Error),
     #[error("already waiting for this command with this text")]
     AlreadyWaiting,
+    #[error("no command to wait for")]
+    NoCommand,
+    #[error("the wait could not be started: {0}")]
+    NoWait(io::Error),
 }
 
 impl MailError {
