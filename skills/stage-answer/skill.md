@@ -1,7 +1,7 @@
 ---
 name: stage-answer
 description: Stage answer of a research aspect — answer the brief's question into findings.md, from the docs, the code or a spike in the aspect's worktree
-allowed-tools: Skill, Read, Write, Edit, WebSearch, Bash(nu -c:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(cargo:*), Bash(hresearch:*)
+allowed-tools: Skill, Read, Write, Edit, WebSearch, mcp__hwt__task_here, mcp__hwt__aspect_stage, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(cargo:*), Bash(hresearch:*)
 ---
 
 | | |
@@ -12,8 +12,8 @@ allowed-tools: Skill, Read, Write, Edit, WebSearch, Bash(nu -c:*), Bash(pwd:*), 
 | **stops** | never |
 | **next** | `close` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir, the brief and the task's
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir, the brief and the task's
 notes. Change nothing outside the aspect's worktree and its record dir. What
 the task's notes already say is not asked again.
 
@@ -63,6 +63,6 @@ goes under Open questions.
 
 ## Exit
 
-`hwt aspect stage close`, load `stage-close`. A follow-up question from me
+`aspect_stage(stage: "close")`, load `stage-close`. A follow-up question from me
 after the aspect is reported continues it: update `findings.md` and leave the
 state as it is.

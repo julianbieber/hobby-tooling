@@ -2,13 +2,13 @@
 name: aspect
 description: Add an aspect to the current task — a piece of the task's own work, research or code, with a self-contained brief — and start it now as a tab of this task's session, or keep it on the task to start later before the task is done
 argument-hint: '<the work, in one sentence> [--later] [--code|--research] [--base <branch>] [--after <aspect>,...]'
-allowed-tools: AskUserQuestion, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(test:*), Bash(nu -c:*), Bash(git status:*), Bash(git log:*), Read, Write, Edit
+allowed-tools: AskUserQuestion, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(test:*), mcp__hwt__aspect_new, mcp__hwt__aspect_start, Bash(git status:*), Bash(git log:*), Read, Write, Edit
 ---
 
 Add the work given after the skill's name to the current task as an **aspect**: work that is part of
 this task, worked in a tab of this task's zellij session. Start it now, or add
 it so it is not forgotten and start it later — before the task is finished,
-since `hwt done` refuses a task with an unfinished aspect.
+since `task_done` refuses a task with an unfinished aspect.
 
 There are two kinds, and they start the same way:
 
@@ -48,9 +48,7 @@ task of its own: `/issue-create`, not this.
 
 5. **Add it** — notes dir, `aspect.json`, nothing checked out:
 
-   ```
-   nu -c "use ~/.config/nushell/hwt.nu *; hwt aspect new <name> --kind <kind> --goal '<one line>' [--base <branch>] [--after <aspect>,...] --task TASK --project PROJECT"
-   ```
+   `aspect_new(name, kind, goal, base?, after?)` of the `hwt` MCP server.
 
 6. **Write the brief** — overwrite `aspects/<name>/brief.md`. The tab's session
    has no memory of this conversation, so the brief is complete on its own:
@@ -95,15 +93,13 @@ task of its own: `/issue-create`, not this.
 7. **Start it, unless it is for later** — check it out from the current tip of
    its base and open its tab:
 
-   ```
-   nu -c "use ~/.config/nushell/hwt.nu *; hwt aspect start <name> --task TASK --project PROJECT"
-   ```
+   `aspect_start(name)` of the `hwt` MCP server.
 
    A rebase conflict is aborted and reported; stop there and tell me.
 
 8. **Report** in three lines: the aspect name and kind, its notes dir, and
-   either that its tab is open (zellij's tab mode, or `hcdev tab <name>`,
-   switches to it) or that it waits on the task's card as `open`, started later
-   with `hwt aspect start <name>` or a click in hdash. Do not wait for it.
+   either that its tab is open (zellij's tab mode switches to it), that it is
+   checked out with no tab because the task's session is not running, or that it waits on the task's card as `open`, started later
+   with `aspect_start` or a click in hdash. Do not wait for it.
 
 Never commit — neither the repo nor the notes repo.

@@ -1,7 +1,7 @@
 ---
 name: stage-plan
 description: Stage plan of a code aspect — wait for the aspects this one comes after, bring the branch onto its base, and write the short plan the implementation works from
-allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(hmail:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git rev-parse:*)
+allowed-tools: Skill, Read, Write, Edit, mcp__hwt__task_here, mcp__hwt__aspect_start, mcp__hwt__aspect_stage, mcp__session-mail__mail_when, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git rev-parse:*)
 ---
 
 | | |
@@ -12,8 +12,8 @@ allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(hmail:*), Bash(pwd:
 | **stops** | never for a question; it waits while an aspect it comes after is unfinished |
 | **next** | `implement` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir, `after`, `base` and the
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir, `after`, `base` and the
 task's notes. When the record's `phase` is not `plan`, I asked for this stage
 by itself: write the plan and leave the record's `phase` alone.
 
@@ -23,12 +23,14 @@ Only with a non-empty `after`. An aspect is finished when the `state` in its
 `<task_notes>/aspects/<name>/aspect.json` is `done`, `reported` or `closed`.
 
 - **One is unfinished** → start the wait, which returns at once and mails this
-  session, then `hwt aspect stage plan --waiting-on 'aspect <name> to finish'`
+  session, then `aspect_stage(stage: "plan", waiting_on: "aspect <name> to finish")`
   and end the turn:
-  `hmail when --body 'the aspects this one comes after have finished: go on with /task-build' -- jaq -e -s 'all(.[]; .state == "done" or .state == "reported" or .state == "closed")' <each aspect.json>`.
+  `mail_when` of the `session-mail` server, with `body` `the aspects this one
+  comes after have finished: go on with /task-build` and `command`
+  `["jaq", "-e", "-s", "all(.[]; .state == \"done\" or .state == \"reported\" or .state == \"closed\")", "<each aspect.json>"]`.
   `already waiting` means the wait still runs. Never read the other aspect's
   code, plan or diff.
-- **All are finished** → `hwt aspect start <name> --no-tab --rebase`, so the
+- **All are finished** → `aspect_start(name, open_tab: false, rebase: true)`, so the
   branch stands on a base that holds them. A conflict is aborted: print it,
   stop with `--waiting-on 'rebase conflict onto <base>'`.
 
@@ -49,5 +51,5 @@ Record `plan`, seed `todo` from the steps, all `pending`.
 
 ## Exit
 
-Print the plan's full path, then `hwt aspect stage implement` and load
+Print the plan's full path, then `aspect_stage(stage: "implement")` and load
 `stage-implement` in the same turn.

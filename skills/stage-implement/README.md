@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-implement.md` → `/stage-implement` |
 | Owner        | @julianbieber |
-| Dependencies | nushell `hwt aspect` |
+| Dependencies | the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description

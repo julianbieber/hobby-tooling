@@ -28,7 +28,7 @@ blindly. Marks genuine unknowns as unknown instead of guessing.
 An issue now has to name all three components of
 `~/fun_worktrees/PROJECT/TOPIC/TASK` itself — there is no repo to supply the
 project and no issue number to make the task name. Project from the worktree or
-checkout, topic from `hwt topics` (or a new one, said to be new), task as a plain
+checkout, topic from `topic_list` (or a new one, said to be new), task as a plain
 slug of the title that no other task in the project already uses.
 
 Writing `task.json` is what makes the task exist: `hdash` lists it as **Not

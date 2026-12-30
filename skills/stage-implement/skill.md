@@ -1,7 +1,7 @@
 ---
 name: stage-implement
 description: Stage implement of a code aspect — write the change from the plan without stopping for a choice, recording every design choice taken for my verdict at land
-allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(cargo:*), Bash(just:*)
+allowed-tools: Skill, Read, Write, Edit, mcp__hwt__task_here, mcp__hwt__aspect_stage, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(cargo:*), Bash(just:*)
 ---
 
 | | |
@@ -12,8 +12,8 @@ allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(pwd:*), Bash(date:*
 | **stops** | only when no option is defensible without a fact I alone hold |
 | **next** | `verify` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir and the task's notes. When
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir and the task's notes. When
 the record's `phase` is not `implement`, I asked for this stage by itself:
 leave the record's `phase` alone.
 
@@ -48,5 +48,5 @@ Decisions"`, `created`, tag `decisions`):
 
 ## Exit
 
-Every `todo` item `done` or `dropped` → `hwt aspect stage verify`, load
+Every `todo` item `done` or `dropped` → `aspect_stage(stage: "verify")`, load
 `stage-verify` in the same turn.

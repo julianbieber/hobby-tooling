@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-plan.md` → `/stage-plan` |
 | Owner        | @julianbieber |
-| Dependencies | `hmail`; nushell `hwt aspect` |
+| Dependencies | the `hwt` and `session-mail` MCP servers |
 | Status       | experimental |
 
 ## Description

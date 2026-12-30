@@ -1,7 +1,7 @@
 ---
 name: stage-land
 description: Stage land of a code aspect, my second sitting — on a draft PR with green CI, put before me what changes, my page compared with the code, the choices taken while implementing and everything that needs my decision, until I approve
-allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, Bash(nu -c:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr view:*), Bash(gh pr edit:*), Bash(gh pr checks:*), Bash(gh pr ready:*), Bash(gh pr merge:*)
+allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, mcp__hwt__task_here, mcp__hwt__aspect_stage, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr view:*), Bash(gh pr edit:*), Bash(gh pr checks:*), Bash(gh pr ready:*), Bash(gh pr merge:*)
 ---
 
 | | |
@@ -12,8 +12,8 @@ allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, Bash(nu -c:*), Bash(pw
 | **stops** | always — it is printed again after every change I ask for |
 | **next** | `close`, on my `approve` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir and `base`. When the record's
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir and `base`. When the record's
 `phase` is not `land`, I asked for this stage by itself: leave the record's
 `phase` alone.
 
@@ -24,7 +24,7 @@ reading the code is mine.
 
 ## Printed every time
 
-`hwt aspect stage land --waiting-on 'LAND — <pr url>'`, then:
+`aspect_stage(stage: "land", waiting_on: "LAND — <pr url>")`, then:
 
 - the PR link and its CI state;
 - **what changes**, two or three sentences, for a user, not in files;
@@ -69,6 +69,6 @@ Each is printed, and the turn ends again.
   one, folded into the commit that owns it (a new commit only when none does),
   pushed with `--force-with-lease --force-if-includes`, and this stage is
   printed again. A message edit is a `git commit --fixup=reword:<sha>`.
-- **`approve`** → `hwt aspect stage close`, load `stage-close`. With my
+- **`approve`** → `aspect_stage(stage: "close")`, load `stage-close`. With my
   permission to merge: `gh pr ready <url>`, then `gh pr merge <url> --rebase`
   once green — never `--admin` — noted in `evidence.md`; a refusal is a stop.

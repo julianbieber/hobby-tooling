@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-split.md` → `/stage-split` |
 | Owner        | @julianbieber |
-| Dependencies | `/aspect`, `/issue-create`, `journal-write`; nushell `hwt aspect`, `hwt block` |
+| Dependencies | `/aspect`, `/issue-create`, `journal-write`; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description

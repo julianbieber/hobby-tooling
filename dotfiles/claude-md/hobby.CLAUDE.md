@@ -336,7 +336,7 @@ in a main checkout it is not, and is reported.
 
 `hwt` manages worktrees/tasks, `hcdev` opens a zellij dev session on this account.
 Both from `~/fun_repos/hobby-tooling`. Run `hwt` or `hcdev` with no arguments for
-the command list.
+the command list. An agent calls the `hwt` MCP server's tools instead of either.
 
 ## Navigation keys in terminal UIs
 

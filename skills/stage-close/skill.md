@@ -1,7 +1,7 @@
 ---
 name: stage-close
 description: Stage close of an aspect — wait for a code aspect's PR to merge, write the journal entry, and mark the task done, or report a named aspect's outcome and open items to its task
-allowed-tools: Skill, Read, Edit, mcp__session-mail__mail_send, mcp__session-mail__mail_inbox, Bash(nu -c:*), Bash(hmail:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(jaq:*), Bash(git log:*), Bash(gh pr view:*)
+allowed-tools: Skill, Read, Edit, mcp__session-mail__mail_send, mcp__session-mail__mail_inbox, mcp__hwt__task_here, mcp__hwt__task_done, mcp__hwt__task_unblock, mcp__hwt__aspect_stage, mcp__session-mail__mail_when, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(jaq:*), Bash(git log:*), Bash(gh pr view:*)
 ---
 
 | | |
@@ -9,11 +9,11 @@ allowed-tools: Skill, Read, Edit, mcp__session-mail__mail_send, mcp__session-mai
 | **runs in** | a code aspect I approved at `land`, or a research aspect with its `findings.md` |
 | **reads** | `pr` in the record; `findings.md`, `land.md`, `decisions.md` in the record dir |
 | **writes** | a journal entry; in a named aspect `state`, `outcome` and `open_items` in `aspect.json`, and a mail to the task's session; in an unnamed one the task's done mark |
-| **stops** | never for a question; it waits for the merge, and stops on a PR closed unmerged or when `hwt done` refuses |
+| **stops** | never for a question; it waits for the merge, and stops on a PR closed unmerged or when `task_done` refuses |
 | **next** | `done` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir, `kind`, `name` and the
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir, `kind`, `name` and the
 task's notes.
 
 ## 1. A code aspect is done once its PR has merged
@@ -21,9 +21,11 @@ task's notes.
 `gh pr view <pr> --json state -q .state`:
 
 - `OPEN` → start the wait, which returns at once and mails this session, then
-  `hwt aspect stage close --waiting-on 'mark ready and merge <url>'` and end
+  `aspect_stage(stage: "close", waiting_on: "mark ready and merge <url>")` and end
   the turn:
-  `hmail when --body '<url> is merged or closed: go on with /task-build' -- sh -c 'gh pr view <url> --json state -q .state | grep -qE "MERGED|CLOSED"'`.
+  `mail_when` of the `session-mail` server, with `body` `<url> is merged or
+  closed: go on with /task-build` and `command`
+  `["sh", "-c", "gh pr view <url> --json state -q .state | grep -qE 'MERGED|CLOSED'"]`.
   `already waiting` means the wait still runs.
 - `CLOSED` → say the PR was closed unmerged, and stop for my decision.
 - `MERGED` → go on.
@@ -51,7 +53,7 @@ task's `issue.md` or journal from here.
      becomes `<project>/<topic>/<task>` once a task of its own covers the
      item; whoever files that issue sets it.
 2. A research aspect lifts what waits on it: for each `<project>/<task>` in
-   `blocks`, `hwt unblock --task <task> --project <project>`. A code aspect's
+   `blocks`, `task_unblock(task, project)`. A code aspect's
    waits are on its PR and lift when that merges.
 3. `mail_send` to `main`, kind `done`, the full path of `aspect.json` in
    `refs`: `Aspect NAME finished: read its aspect.json, then go on with
@@ -59,16 +61,16 @@ task's `issue.md` or journal from here.
 
 ## 4. Mark the task done (an unnamed aspect only)
 
-`hwt done`, without asking me. A refusal is never overridden with `-f`: print
-its reason and stop with `hwt aspect stage close --waiting-on '<the reason>'`.
+`task_done`, without asking me. A refusal is never worked around: print
+its reason and stop with `aspect_stage(stage: "close", waiting_on: "<the reason>")`.
 A named aspect never runs it: its task closes itself once every aspect is
 finished.
 
 ## Exit
 
-`hwt aspect stage done`. Print one line: the task or aspect, its PR or the
+`aspect_stage(stage: "done")`. Print one line: the task or aspect, its PR or the
 path of `findings.md`. Then list every item under `## Open` of the journal
 entry, because a done task is hidden from `hdash`'s list. For a research aspect also
 print the Answer paragraph.
 
-Giving a task up is mine: `hwt done --dropped` is never run from here.
+Giving a task up is mine: `task_done(dropped: true)` is never called from here.

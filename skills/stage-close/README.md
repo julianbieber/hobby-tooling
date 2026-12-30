@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-close.md` → `/stage-close` |
 | Owner        | @julianbieber |
-| Dependencies | `journal-write`, `hmail`, session mail; nushell `hwt aspect`, `hwt unblock`, `hwt done` |
+| Dependencies | `journal-write`, the `hwt` and `session-mail` MCP servers |
 | Status       | experimental |
 
 ## Description
@@ -24,7 +24,7 @@ no session running nothing is lost: the record is on disk.
 
 ## Done means merged
 
-The wait is `hmail when` around `gh pr view`, so the session's turn ends and
+The wait is `mail_when` around `gh pr view`, so the session's turn ends and
 the merge calls it back. A PR closed unmerged stops the stage for my decision.
 
 The task is then marked done without asking

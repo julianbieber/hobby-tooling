@@ -2,7 +2,7 @@
 name: task-build
 description: Run the aspect this session is in through its stages — find the aspect from the directory, start its record when it has none, and load the skill of the stage it is in; a task that was split into aspects is reported on and closed here
 argument-hint: '[<description> | --issue | --notes] [<stage>] [--no-context] [--no-split]'
-allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(gh pr view:*)
+allowed-tools: Skill, Read, Write, Edit, mcp__hwt__task_here, mcp__hwt__task_done, mcp__hwt__aspect_start, mcp__hwt__aspect_stage, mcp__hwt__aspect_list, Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(gh pr view:*)
 ---
 
 The workflow has three blocks, and this skill only connects them:
@@ -22,11 +22,11 @@ research  answer ─▶ close
 My attention is taken at `split` (when it proposes a cut), `frame` and `land`.
 `plan`, `implement` and `verify` do not stop for a choice.
 
-`hwt …` below is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
+Tools named without a server are the `hwt` MCP server's.
 
 ## 1. The aspect
 
-`hwt aspect here | to json` gives `record` (the directory the aspect's files
+`task_here` gives `record` (the directory the aspect's files
 live in), `task_notes`, `worktree`, `base`, `brief`, `kind`, `name`, `state`
 and `after`. An error means this is neither a task nor an aspect worktree: say
 so in one line and stop.
@@ -41,8 +41,8 @@ In a named aspect (`name` is not null):
 
 ## 2. The record
 
-`<record>/build-task.json`, never committed. `hwt aspect stage <stage>
-[--waiting-on '<text>']` writes `phase`, `phase_since`, `waiting_on` and
+`<record>/build-task.json`, never committed. `aspect_stage(stage,
+waiting_on?)` writes `phase`, `phase_since`, `waiting_on` and
 `written`; the other keys are edited in place by the stage that owns them:
 
 ```json
@@ -73,10 +73,10 @@ In a named aspect (`name` is not null):
   already holds work (`git status --short`, commits ahead of `origin/<base>`),
   recording `split: {"outcome": "none", "reason": "task already in flight"}`.
 
-Write `brief_source` and `brief`, then `hwt aspect stage <first stage>`.
+Write `brief_source` and `brief`, then `aspect_stage(stage: "<first stage>")`.
 
 **A stage named after the skill's name** (`/task-build verify`) →
-`hwt aspect stage <stage>` first.
+`aspect_stage(stage: "<stage>")` first.
 
 ## 3. Run the stage
 
@@ -97,7 +97,7 @@ skill with your skill tool and follow it:
 | `done` | print one line: the task or aspect, its PR, and stop |
 
 **A `phase` not in the table** was left by an older workflow. Move it with
-`hwt aspect stage`, say so in one line, and run the stage:
+`aspect_stage`, say so in one line, and run the stage:
 
 | older `phase` | stage |
 |---|---|
@@ -119,10 +119,10 @@ the stages at any time: do it, then go on with the recorded stage.
 
 The task's work lives in its aspects, and this session implements nothing.
 
-1. `hwt aspect list`: print each aspect's kind, state, live PR state, outcome,
+1. `aspect_list`: print each aspect's kind, state, live PR state, outcome,
    what it follows, its `open_items` that have no `issue`, and
-   `hwt aspect start <name>` beside each still `open`.
-2. `hwt done`. A refusal only means an aspect is unfinished; it needs no
+   `aspect_start(<name>)` beside each still `open`.
+2. `task_done`. A refusal only means an aspect is unfinished; it needs no
    confirmation from me, because the aspects are the whole of this task.
 
 A status question, or mail from an aspect, is answered by running step 1 again,
@@ -130,8 +130,8 @@ never from what this session saw earlier.
 
 ## For every stage
 
-- **A stop** is: `hwt aspect stage <this stage> --waiting-on '<what I decide or
-  do>'`, a short summary of what I do next, and the end of the turn. Nothing is
+- **A stop** is: `aspect_stage(stage: "<this stage>", waiting_on: "<what I decide or
+  do>")`, a short summary of what I do next, and the end of the turn. Nothing is
   checked out at a stop.
 - **`todo`** is what `hdash` and `htab` show. `plan` seeds it; after that
   exactly one item is `active` while work is under way, items only change
