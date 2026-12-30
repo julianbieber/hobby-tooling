@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::mail::{Kind, MailError};
 use crate::post::Post;
+use crate::watch::start_detached;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SendParams {
@@ -25,6 +26,14 @@ pub struct SendParams {
     /// Paths the recipient should read.
     #[serde(default)]
     pub refs: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WhenParams {
+    /// The text of the mail: what happened and what to go on with.
+    pub body: String,
+    /// The program and its arguments, one per entry. For a pipe or `&&`: `["sh", "-c", "…"]`.
+    pub command: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -41,7 +50,7 @@ impl MailServer {
     }
 
     #[tool(
-        description = "Send a message to another session of your hobby task. The result says per recipient what happened: `woken` (its turn had ended and it was prompted), `busy` (it gets the mail when its turn ends), `waits_on_user` or `drafting` (it gets the mail at its next prompt), `not_running` (it gets the mail when it starts). Kinds: `done` when your work is finished, `question` when you need an answer to go on, `answer` to reply, `turn` when it is the recipient's turn in the aspect queue, `fyi` otherwise. Mail is gone after a reboot, so record anything lasting in the notes."
+        description = "Send a message to another session of your hobby task. The result says per recipient what happened: `woken` (its turn had ended and it was prompted), `busy` (it gets the mail when its turn ends), `waits_on_user` or `drafting` (it gets the mail at its next prompt), `not_running` (it gets the mail when it starts). Kinds: `done` when your work is finished, `question` when you need an answer to go on, `answer` to reply, `fyi` otherwise. Mail is gone after a reboot, so record anything lasting in the notes."
     )]
     async fn mail_send(
         &self,
@@ -70,6 +79,21 @@ impl MailServer {
             Ok(json!(
                 this.post.mailbox.inbox(&seat.task, &seat.name, true)?
             ))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Wait for something without holding your turn open: returns at once, runs the command in this session's worktree every 30 s, and mails you `body` when it exits 0. End your turn after it. The same wait started twice is refused with `already waiting`. The wait ends when the task's session is closed."
+    )]
+    async fn mail_when(
+        &self,
+        Parameters(p): Parameters<WhenParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let this = self.clone();
+        answer(move || {
+            let name = start_detached(&this.post, &this.dir, p.body, p.command)?;
+            Ok(json!({ "waiting": true, "mails": name }))
         })
         .await
     }

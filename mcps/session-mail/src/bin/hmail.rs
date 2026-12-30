@@ -3,14 +3,14 @@
 
 use std::error::Error;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use hobby_session_mail::hook::{HookInput, deliver};
 use hobby_session_mail::mail::{Kind, MailError, render};
 use hobby_session_mail::post::Post;
-use hobby_session_mail::watch::Watch;
+use hobby_session_mail::watch::{Watch, start_detached};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::{Error as ValueError, StrDeserializer};
@@ -111,26 +111,17 @@ fn run(command: Cmd) -> Result<(), Box<dyn Error>> {
             foreground,
             command,
         } => {
-            let seat = post.layout.seat_of(&dir).ok_or(MailError::NoTask)?;
-            let name = seat.name.clone();
-            let watch = Watch::claim(&post.mailbox, seat, body.clone(), command.clone())?;
             if foreground {
-                watch.run(&post.layout, &post.mailbox, &post.sessions, INTERVAL)?;
+                let seat = post.layout.seat_of(&dir).ok_or(MailError::NoTask)?;
+                Watch::claim(&post.mailbox, seat, body, command)?.run(
+                    &post.layout,
+                    &post.mailbox,
+                    &post.sessions,
+                    INTERVAL,
+                )?;
                 return Ok(());
             }
-            drop(watch);
-            let started = Command::new("setsid")
-                .arg("-f")
-                .arg(std::env::current_exe()?)
-                .args(["when", "--foreground", "--body", &body, "--"])
-                .args(&command)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()?;
-            if !started.success() {
-                return Err("setsid could not start the wait".into());
-            }
+            let name = start_detached(&post, &dir, body, command)?;
             println!("waiting; `{name}` is mailed when the command succeeds");
         }
     }

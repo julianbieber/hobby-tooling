@@ -4,12 +4,53 @@
 use std::collections::hash_map::DefaultHasher;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::hash::{Hash, Hasher};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::layout::{Layout, Seat};
 use crate::mail::{Kind, MailError, Mailbox, Outgoing};
+use crate::post::Post;
 use crate::wake::{Delivery, Sessions};
+
+/// Waits in a process of its own that outlives the caller, for the session whose directory
+/// `dir` is, and returns that session's name. The command runs in `dir`. Refused as
+/// [`Watch::claim`] is.
+pub fn start_detached(
+    post: &Post,
+    dir: &Path,
+    body: String,
+    command: Vec<String>,
+) -> Result<String, MailError> {
+    let seat = post.layout.seat_of(dir).ok_or(MailError::NoTask)?;
+    let name = seat.name.clone();
+    drop(Watch::claim(
+        &post.mailbox,
+        seat,
+        body.clone(),
+        command.clone(),
+    )?);
+    let hmail = std::env::current_exe()
+        .map_err(MailError::NoWait)?
+        .with_file_name("hmail");
+    let started = Command::new("setsid")
+        .arg("-f")
+        .arg(hmail)
+        .args(["when", "--foreground", "--body", &body, "--"])
+        .args(&command)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(MailError::NoWait)?;
+    if !started.success() {
+        return Err(MailError::NoWait(std::io::Error::other(
+            started.to_string(),
+        )));
+    }
+    Ok(name)
+}
 
 /// A wait nobody else is running yet, held until dropped.
 #[derive(Debug)]
@@ -31,6 +72,9 @@ impl Watch {
     ) -> Result<Self, MailError> {
         if body.trim().is_empty() {
             return Err(MailError::EmptyBody);
+        }
+        if command.is_empty() {
+            return Err(MailError::NoCommand);
         }
         let mut hasher = DefaultHasher::new();
         (&seat.name, &body, &command).hash(&mut hasher);
@@ -149,5 +193,9 @@ mod tests {
         assert!(claim("other").is_ok());
         drop(held);
         assert!(claim("merged").is_ok());
+        assert!(matches!(
+            Watch::claim(&mailbox, seat.clone(), "merged".into(), Vec::new()),
+            Err(MailError::NoCommand)
+        ));
     }
 }
