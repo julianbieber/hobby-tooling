@@ -43,6 +43,7 @@ lsps/hobby-mml-lsp/                   # forked HMML language server + grammar.md
 lsps/{claude,claude-skills,treesitter-class,path}-lsp/   # vendored from the work checkout
 mcps/{just-mcp, lsp-mcp, tree-extract}/   # vendored from the work checkout
 mcps/session-mail/                    # mail between a task's sessions: MCP server and `hmail`
+mcps/hwt-mcp/                         # `hwt`, `hcdev`, `hrun` and `happ` as MCP tools
 tools/hdash/                          # the work dashboard and htab, the Claude-mode overview pane (ratatui)
 tools/hatlas/                         # a Bevy app's linked HTML atlas, from rustdoc JSON
 tools/{hresearch, hlib}/              # the research CLI and its lib, and the research library TUI
@@ -635,7 +636,7 @@ standing instructions are the start of Vibe's first prompt instead.
 
 **`~/.vibe` is the hobby Vibe home** (`## vibe-home`): there is no work Vibe, so no
 wrapper like `chobby` and no second `$VIBE_HOME`. `just install-vibe` points its
-`just-mcp`, `lsp-mcp`, `tree-extract` and `session-mail` at the `hobby-*` binaries,
+`just-mcp`, `lsp-mcp`, `tree-extract`, `session-mail` and `hwt` at the `hobby-*` binaries,
 editing `config.toml` in place with Vibe's own tomlkit, and links its `hooks.toml`. It also turns
 off `include_commit_signature`, which has Vibe sign commits as co-author.
 
@@ -697,6 +698,30 @@ end of a turn, where it blocks the stop.
   waiting process lives in the worktree, so `hcdev close` ends it.
 - **Mail is gone after a reboot.** `aspect.json` stays the record; a mail only
   says to read them.
+
+## Agents reach the task commands through MCP only
+
+`mcps/hwt-mcp` puts `hwt`, `hcdev`, `hrun` and `happ` behind MCP tools, and `hmail when` is
+`mail_when` in `session-mail` (`notes/hobby-tooling/mcps/hwt_hcdev/business-context.md`,
+`## guesswork-seen`, `## related-scope`). Before, an agent had to know the
+`nu -c "use …"` prefix, look up flags with `--help`, be in the right directory, and pick the
+JSON out from between `mise` warnings.
+
+- **The rules stay in nu.** A tool runs `hwt.nu` and `hcdev.nu` as installed, so a change
+  there needs no rebuild. Arguments travel as JSON in an environment variable, never as nu
+  source. A changed flag or return shape has to be followed in `src/server.rs`.
+- **The skills name only the tools** (`## interface-hwt-mcp`), with no shell fallback, so a
+  machine without the server cannot run the stages; `just doctor` reports it.
+- **A task is matched by its exact name**, unlike in the shell, where any unique substring
+  does: an agent does not see which task a substring hit.
+- **What deletes notes or acts across all tasks has no tool** (`## not-reachable`): `forget`,
+  `sweep`, `sync`, `refresh`, `prune`, `sessions`, `zclean` and every `--force`.
+- **`aspect_start` opens no window.** With the task's session not running, or running without
+  a window, where zellij drops a new tab silently, it only checks the aspect out and says so.
+- **Vibe hands an MCP server almost no environment**, no `ZELLIJ_PANE_ID` or
+  `XDG_RUNTIME_DIR` among it. `hwt` reads what is missing from the agent's process;
+  `just install-vibe` writes `XDG_RUNTIME_DIR` into the entry of `session-mail`, which would
+  otherwise keep a mailbox the hooks never read.
 
 ## Opening a session from a dashboard: two things that kill the terminal
 

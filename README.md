@@ -56,7 +56,7 @@ parser committed.
 `$CLAUDE_CONFIG_DIR` before `~/.claude`, so the one binary indexes the hobby skills
 in a hobby session and the work ones otherwise.
 
-**The MCP servers** don't. `just-mcp`, `lsp-mcp`, `tree-extract` and `session-mail` are in
+**The MCP servers** don't. `just-mcp`, `lsp-mcp`, `tree-extract`, `session-mail` and `hwt` are in
 `mcps/`, so `just install-mcps` builds and registers them rather than skipping the
 missing binaries by name. The work-only servers (db, jira, experts) are deliberately
 absent — see `AGENTS.md` for why each one doesn't apply here.

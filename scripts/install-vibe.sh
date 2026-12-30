@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Make Mistral Vibe's home ($VIBE_HOME, default ~/.vibe) the hobby one: its
-# just-mcp, lsp-mcp, tree-extract and session-mail servers run the hobby-* binaries, and its
+# just-mcp, lsp-mcp, tree-extract, session-mail and hwt servers run the hobby-* binaries, and its
 # hooks.toml is this repo's settings/vibe.hooks.toml, so the hobby hooks run under
 # Vibe as they do under Claude. Vibe's signature on commits is turned off.
 #
@@ -29,7 +29,7 @@ mkdir -p "$HOME_DIR"
 [ -f "$CONFIG" ] || : >"$CONFIG"
 
 servers=()
-for pair in just-mcp:hobby-just-mcp lsp-mcp:hobby-lsp-mcp tree-extract:hobby-tree-extract-mcp session-mail:hobby-session-mail-mcp; do
+for pair in just-mcp:hobby-just-mcp lsp-mcp:hobby-lsp-mcp tree-extract:hobby-tree-extract-mcp session-mail:hobby-session-mail-mcp hwt:hobby-hwt-mcp; do
     name=${pair%%:*} bin=${pair#*:}
     if path=$(command -v "$bin"); then
         servers+=("$name=$path")
@@ -42,6 +42,7 @@ done
 NEW=$(mktemp)
 trap 'rm -f "$NEW"' EXIT
 "$PY" -I - "$CONFIG" "$NEW" "${servers[@]}" <<'EOF'
+import os
 import sys
 import tomlkit
 
@@ -56,6 +57,10 @@ added = [
     for name, command in wanted.items()
     if command
 ]
+runtime = os.environ.get("XDG_RUNTIME_DIR")
+for entry in added:
+    if entry["name"] == "session-mail" and runtime:
+        entry["env"] = {"XDG_RUNTIME_DIR": runtime}
 unsigned = doc.get("include_commit_signature") is False
 if unsigned and [s.unwrap() for s in current] == [s.unwrap() for s in kept] + added:
     sys.exit(0)
