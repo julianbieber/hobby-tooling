@@ -49,6 +49,10 @@ vanished with the checkout would lose the task every time.
 
 ## Commands
 
+An agent uses the `hwt` MCP server's tools for these (`task_*`, `aspect_*`, `session_*`,
+`run_pane_*`, `app_*`), and `mail_when` of `session-mail` to wait for something. Never compose
+`nu -c "… hwt …"`: what has no tool there is left to me. In my shell they are:
+
 ```
 hwt new <task> -p <project> -t <topic>   create a task worktree + notes dir
 hwt go <task>                            cd to it (fuzzy, searches all projects)

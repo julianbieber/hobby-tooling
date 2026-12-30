@@ -2,7 +2,7 @@
 name: stage-frame
 description: Stage frame of a code aspect, my first sitting — everything that needs me before any code: the done-when, the business context only I hold, the interface the change exposes, and my own page on how the touched part works now and what will be true afterwards
 argument-hint: '[context]'
-allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, Bash(nu -c:*), Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(gh pr list:*), Bash(gh pr view:*)
+allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, mcp__hwt__task_here, mcp__hwt__aspect_stage, Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(gh pr list:*), Bash(gh pr view:*)
 ---
 
 | | |
@@ -13,14 +13,14 @@ allowed-tools: Skill, Read, Write, Edit, AskUserQuestion, Bash(nu -c:*), Bash(ho
 | **stops** | every business round, every interface round, the page |
 | **next** | `plan` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir, the brief and the task's
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir, the brief and the task's
 notes. When the record's `phase` is not `frame`, I asked for this stage by
 itself: do what I asked and leave the record's `phase` alone. `context` after
 the skill's name re-opens step 4.
 
 Everything is asked here so that nothing has to be asked while the code is
-written. Each stop is `hwt aspect stage frame --waiting-on '<what I answer>'`
+written. Each stop is `aspect_stage(stage: "frame", waiting_on: "<what I answer>")`
 and the end of the turn; a later session finds its place from `frame` in the
 record (`context` not `done` → step 4; `interface` absent or `open` → step 5;
 `page` absent or `open` → step 6).
@@ -154,7 +154,7 @@ take.
 
 ## Exit
 
-Print the frame, then `hwt aspect stage plan` and load `stage-plan` in the
+Print the frame, then `aspect_stage(stage: "plan")` and load `stage-plan` in the
 same turn:
 
 ```

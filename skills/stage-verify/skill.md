@@ -1,7 +1,7 @@
 ---
 name: stage-verify
 description: Stage verify of a code aspect — run the change, run CI locally, pass the comments and the standards, commit, open a draft PR and bring its checks to green
-allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr checks:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(gh repo view:*), Bash(cargo:*), Bash(just:*)
+allowed-tools: Skill, Read, Write, Edit, mcp__hwt__task_here, mcp__hwt__aspect_stage, Bash(hobby-struct-parser:*), Bash(pwd:*), Bash(date:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git merge-base:*), Bash(git rev-parse:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(git -c sequence.editor=true rebase:*), Bash(git rebase --abort:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr create:*), Bash(gh pr edit:*), Bash(gh pr checks:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run rerun:*), Bash(gh repo view:*), Bash(cargo:*), Bash(just:*)
 ---
 
 | | |
@@ -12,8 +12,8 @@ allowed-tools: Skill, Read, Write, Edit, Bash(nu -c:*), Bash(hobby-struct-parser
 | **stops** | only for a CI failure that is not the diff's own, or checks still pending after forty minutes |
 | **next** | `land` |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir, `base` and `name`. When the
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir, `base` and `name`. When the
 record's `phase` is not `verify`, I asked for this stage by itself: leave the
 record's `phase` alone.
 
@@ -74,4 +74,4 @@ default branch.
 
 ## Exit
 
-Green → `hwt aspect stage land`, load `stage-land` in the same turn.
+Green → `aspect_stage(stage: "land")`, load `stage-land` in the same turn.

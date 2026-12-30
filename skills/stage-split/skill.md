@@ -1,7 +1,7 @@
 ---
 name: stage-split
 description: Stage split of a task — ask once, before any framing, whether the task is one piece of work or several, and on my go create the aspects and the tasks for later it was cut into
-allowed-tools: Skill, Read, Edit, AskUserQuestion, Bash(nu -c:*), Bash(pwd:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(gh pr list:*)
+allowed-tools: Skill, Read, Edit, AskUserQuestion, mcp__hwt__task_here, mcp__hwt__task_block, mcp__hwt__aspect_start, mcp__hwt__aspect_stage, mcp__hwt__aspect_list, Bash(pwd:*), Bash(ls:*), Bash(rg:*), Bash(jaq:*), Bash(git status:*), Bash(git log:*), Bash(gh pr list:*)
 ---
 
 | | |
@@ -12,11 +12,11 @@ allowed-tools: Skill, Read, Edit, AskUserQuestion, Bash(nu -c:*), Bash(pwd:*), B
 | **stops** | once, with the proposed cut — not at all when the task is one piece |
 | **next** | `frame` when it is one piece; `aspects` when it was cut |
 
-`hwt …` is run as `nu -c "use ~/.config/nushell/hwt.nu *; hwt …"`.
-`hwt aspect here | to json` gives the record dir and the task's notes.
+Tools named without a server are the `hwt` MCP server's.
+`task_here` gives the record dir and the task's notes.
 
 A piece cut off is **an aspect** (part of this task, worked in a tab now or
-later, before `hwt done`) or **a task** for later (its own card). There is no
+later, before `task_done`) or **a task** for later (its own card). There is no
 third. Commits never move between branches, so a branch that already holds
 work is not split: `split: {"outcome": "none", "reason": "task already in
 flight"}`, `frame`.
@@ -33,12 +33,12 @@ flight"}`, `frame`.
 4. **Check the set**: every piece stands alone (rule 3), and nothing is left to
    remember once all have merged (rule 5). Name the files two pieces share.
 5. **Fewer than two survivors** → `split: {"outcome": "none", "reason": …}` in
-   the record, one line, `hwt aspect stage frame`, load `stage-frame`. This is
+   the record, one line, `aspect_stage(stage: "frame")`, load `stage-frame`. This is
    the expected answer; never manufacture a split.
 
 ## The stop
 
-`hwt aspect stage split --waiting-on 'edit the split, then say continue'`.
+`aspect_stage(stage: "split", waiting_on: "edit the split, then say continue")`.
 Print:
 
 - the end state, in one or two sentences;
@@ -61,13 +61,13 @@ Print:
    yet.
 2. **Each task** through `/issue-create`, naming this task in its context. One
    that waits on an aspect gets
-   `hwt block --reason 'waits on aspect <name> of <this task>' --task <t> --project <p>`,
+   `task_block(reason: "waits on aspect <name> of <this task>", task, project)`,
    and `"<p>/<t>"` is added to `blocks` in that aspect's `aspect.json`.
-3. `split: {"outcome": "split", "reason": …}`, `hwt aspect stage aspects`.
+3. `split: {"outcome": "split", "reason": …}`, `aspect_stage(stage: "aspects")`.
 4. `journal-write` once: the decomposition, why each cut fell where it did,
    and the rejected candidates. `## Current State` says to read
-   `hwt aspect list`.
-5. `hwt aspect start <name>` for every aspect worked now. All of them open at
+   `aspect_list`.
+5. `aspect_start(<name>)` for every aspect worked now. All of them open at
    once: each code aspect frames in its own tab right away, and its `plan`
    stage waits for the aspects it comes after. A rebase conflict is aborted:
    stop and tell me.

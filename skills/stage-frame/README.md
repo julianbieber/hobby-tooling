@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-frame.md` → `/stage-frame` |
 | Owner        | @julianbieber |
-| Dependencies | `hobby-struct-parser`, `gh`; nushell `hwt aspect` |
+| Dependencies | `hobby-struct-parser`, `gh`; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description

@@ -5,7 +5,7 @@
 | Type         | skill                                                    |
 | Install path | `~/.claude-hobby/commands/aspect.md` → `/aspect`         |
 | Owner        | @julianbieber                                            |
-| Dependencies | nushell `hwt.nu` (`hwt aspect new`, `hwt aspect start`), `hcdev.nu` (`hcdev tab`), `/task-pickup`, `/task-build` |
+| Dependencies | the `hwt` MCP server, `/task-pickup`, `/task-build` |
 | Status       | experimental                                             |
 
 ## Description

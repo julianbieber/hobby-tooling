@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/task-build.md` → `/task-build` |
 | Owner        | @julianbieber |
-| Dependencies | the `stage-*` skills, `journal-resume`; nushell `hwt aspect here`, `hwt aspect stage`, `hwt aspect list`, `hwt done` |
+| Dependencies | the `stage-*` skills, `journal-resume`; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description
@@ -28,7 +28,7 @@ The workflow is built from tasks, aspects and stages (`notes/hobby-tooling/llm_w
 split has one, unnamed: the task's worktree and branch, recorded in the task's
 notes dir, with `issue.md` as its brief (`## single-aspect-home`). A named
 aspect has a worktree under `~/fun_aspects` and its record under
-`aspects/<name>/`. `hwt aspect here` answers which of the two a directory is,
+`aspects/<name>/`. `task_here` answers which of the two a directory is,
 so no stage carries a rule for it.
 
 Before this, `/task-build` was one skill of 555 lines that ran the stages,
@@ -90,8 +90,8 @@ machine beside the aspect's and the stage's (`notes/hobby-tooling/llm_workflow/c
 
 ## A task that was split
 
-Its record is at stage `aspects`: this skill prints `hwt aspect list` and runs
-`hwt done`, whose refusal means an aspect is unfinished. A finished aspect
+Its record is at stage `aspects`: this skill prints `aspect_list` and runs
+`task_done`, whose refusal means an aspect is unfinished. A finished aspect
 mails the task's session, and the mail only says to read the record.
 
 ## Usage

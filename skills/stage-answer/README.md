@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-answer.md` → `/stage-answer` |
 | Owner        | @julianbieber |
-| Dependencies | `/research`, `hresearch`; nushell `hwt aspect` |
+| Dependencies | `/research`, `hresearch`; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description

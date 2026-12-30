@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-land.md` → `/stage-land` |
 | Owner        | @julianbieber |
-| Dependencies | `/hmml-extract`, `gh`; nushell `hwt aspect` |
+| Dependencies | `/hmml-extract`, `gh`; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description

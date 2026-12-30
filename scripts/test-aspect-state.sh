@@ -171,7 +171,7 @@ hwt 'hwt unblock --task follow --project other' >/dev/null
 
 hook_out() { printf '{"cwd":"%s"}' "$HOME/fun_worktrees/p/t/parent" | "$REPO/hooks/task-context/hook.sh"; }
 case "$(hook_out)" in
-    *"hwt aspect list"*) r=yes ;;
+    *"aspect_list"*) r=yes ;;
     *) r=no ;;
 esac
 check "the session-start context names the status rule" "$r" yes

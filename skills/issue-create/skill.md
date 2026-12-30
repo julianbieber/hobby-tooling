@@ -1,7 +1,7 @@
 ---
 name: issue-create
 description: Gather the facts an issue needs, resolve its project, topic and task name, and write it to the task's notes directory as issue.md for me to edit
-allowed-tools: Bash(git branch:*), Bash(git remote:*), Bash(git rev-parse:*), Bash(pwd:*), Bash(ls:*), Bash(mkdir:*), Bash(date:*), Bash(nu -c:*), Read, Write, Edit
+allowed-tools: Bash(git branch:*), Bash(git remote:*), Bash(git rev-parse:*), Bash(pwd:*), Bash(ls:*), Bash(mkdir:*), Bash(date:*), mcp__hwt__task_block, mcp__hwt__topic_list, Read, Write, Edit
 ---
 
 Resolve which project, topic and task an issue belongs to, gather what has been
@@ -66,9 +66,9 @@ The three path components:
 - **Project** — a directory under `~/fun_repos`. A project with no GitHub remote is
   as good as any other; nothing here needs one.
 - **Topic** — directory-shaped (`[A-Za-z0-9._-]+`, no leading dot, no spaces).
-  Reuse an existing topic where one fits: `hwt topics -p <project>` lists them from
-  the notes tree. A new topic is fine when the work genuinely belongs to none of
-  them.
+  Reuse an existing topic where one fits: `topic_list(project)` of the `hwt` MCP
+  server lists them from the notes tree. A new topic is fine when the work
+  genuinely belongs to none of them.
 - **Task** — a plain slug of the title: lowercase ASCII words joined by `_`, at most
   40 characters, cut at a word boundary. No `gh-<n>` prefix — there is no number to
   point at. It must not already exist anywhere under `notes/<project>/`, since
@@ -133,7 +133,7 @@ issue that holds several tasks. `/task-split` is the pass for that.
 
    - Topic: on a refresh, the existing directory's. Otherwise, inside a worktree
      whose topic fits, the **second** component under `~/fun_worktrees/PROJECT/`;
-     else the one from `nu -l -c 'hwt topics -p <project>'` that fits; else propose a
+     else the one from `topic_list(project)` that fits; else propose a
      new one and say it is new. If the conversation gives no basis at all, **ask**.
    - Task: on a refresh, the existing name. Otherwise slug the title, then
      `ls ~/fun_repos/hobby-mimisbrunnr/notes/<project>/*/` to check it is unused.
@@ -157,8 +157,7 @@ issue that holds several tasks. `/task-split` is the pass for that.
 
    A task that waits on other work records it as a block, not a sentence in the
    body, because a body cannot notice the work landing:
-   `nu -c "use ~/.config/nushell/hwt.nu *; hwt block --pr <url> --task <task> --project <project>"`,
-   or `--reason` when there is no PR yet.
+   `task_block(pr, task, project)`, or with `reason` when there is no PR yet.
 
    Leave `git add` / `commit` in the notes repo to me.
 

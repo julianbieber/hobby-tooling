@@ -5,7 +5,7 @@
 | Type         | skill |
 | Install path | `~/.claude-hobby/commands/stage-verify.md` → `/stage-verify` |
 | Owner        | @julianbieber |
-| Dependencies | `/comment-pass`, `/structure`, `gh`; the `track-pr` hook; nushell `hwt aspect` |
+| Dependencies | `/comment-pass`, `/structure`, `gh`; the `track-pr` hook; the `hwt` MCP server |
 | Status       | experimental |
 
 ## Description
