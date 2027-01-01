@@ -620,9 +620,10 @@ and need `:workspace-trust` again. So only the first binding in a worktree needs
 
 ## A project can be run by a coordinator in herdr
 
-`hherd start <project>` opens the second way of working, beside `hcdev`: one
-session per project that I talk to (`/coordinate`), and one worker per task
-(`/task-work`) in a herdr tab. Both ways use the same notes, so a task moves
+`hherd start <project>`, or **Coordinator** in hdash once a project is selected,
+opens the second way of working, beside `hcdev`: one session per project that I
+talk to (`/coordinate`), and one worker per task (`/task-work`) in a herdr tab.
+Both ways use the same notes, so a task moves
 between them at any stage:
 
 - `issue.md`, `task.json`, `business-context.md` and `build-task.json` keep

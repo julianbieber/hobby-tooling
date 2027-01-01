@@ -180,6 +180,7 @@ impl DashView {
                 self.reset_selection = true;
             }
             Control::PullButton(project) => self.start_pull(&project),
+            Control::Coordinator(project) => return Some(Action::Coordinator(project)),
             Control::FilterField => self.field_focused = true,
             Control::ClearFilter => self.ui.query.clear(),
             Control::Chip(chip) => {

@@ -416,3 +416,27 @@ fn an_aspect_shows_its_phase_pr_and_expands_to_plan_outcome_and_open_items() {
         assert!(shown.contains(part), "{part} missing:\n{shown}");
     }
 }
+
+#[test]
+fn the_coordinator_button_opens_the_selected_projects() {
+    let mut view = view(vec![task("task-a")]);
+    let buf = frame(&mut view);
+    assert!(!screen(&buf).contains("[Coordinator]"), "no project chosen");
+
+    let project = find(&buf, "wusel", None, 1);
+    click(&mut view, project);
+    let buf = frame(&mut view);
+    let coordinator = find(&buf, "[Coordinator]", None, SIDEBAR_COLS);
+    assert_eq!(
+        click(&mut view, coordinator),
+        Some(Action::Coordinator("wusel".into()))
+    );
+}
+
+#[test]
+fn a_project_without_a_checkout_has_no_coordinator() {
+    let mut view = view(vec![task("task-a")]);
+    view.model.projects[0].has_checkout = false;
+    view.ui.selected_project = Some("wusel".into());
+    assert!(!screen(&frame(&mut view)).contains("[Coordinator]"));
+}
