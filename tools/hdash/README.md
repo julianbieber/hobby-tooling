@@ -60,6 +60,10 @@ label comes from a 2-second probe; the click looks the window up again, and a se
 the same task within 5 seconds is ignored. Task, project and topic reach the launched nu as
 `HDASH_TASK`/`HDASH_PROJECT`/`HDASH_TOPIC`, never inside the script text.
 
+**Coordinator** appears in the header once a project with a checkout is selected in the
+sidebar. It opens a terminal running `hherd start <project> --attach`: herdr, at the project's
+coordinator, which is started when it does not run.
+
 **Claude mode** sits beside the primary button whenever that button would start a session —
 *not started*, *removed*, and **Open hcdev** — and starts it with `hcdev wt --claude`: every
 tab is Claude beside `htab`, the overview of that tab's task or aspect, with no editor pane.

@@ -50,6 +50,7 @@ pub enum CardButton {
 pub enum Control {
     ProjectRow(Option<String>),
     PullButton(String),
+    Coordinator(String),
     FilterField,
     ClearFilter,
     Chip(Chip),

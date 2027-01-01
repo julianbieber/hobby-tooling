@@ -38,6 +38,7 @@ case "\$1 \$2" in
     "workspace list") echo '{"result":{"workspaces":[{"label":"p","workspace_id":"w1"}]}}' ;;
     "tab list") cat "$SANDBOX/tabs" ;;
     "agent list") cat "$SANDBOX/agents" ;;
+    "agent start") [ ! -e "$SANDBOX/asks" ] || { echo '{"error":{"code":"agent_not_ready"}}' >&2; exit 1; } ;;
     "tab create") echo '{"result":{"root_pane":{"pane_id":"w1:p9"},"tab":{"tab_id":"w1:t9"}}}' ;;
 esac
 HERDR
@@ -47,7 +48,8 @@ echo "\$*" >> "$SANDBOX/gh-calls"
 [ "\$2" = view ] && cat "$SANDBOX/pr"
 exit 0
 GH
-chmod +x "$BIN/herdr" "$BIN/gh"
+printf '#!/usr/bin/env bash\necho active\n' > "$BIN/systemctl"
+chmod +x "$BIN/herdr" "$BIN/gh" "$BIN/systemctl"
 
 check() {
     if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1 (wanted '$3', got '$2')"; FAILED=1; fi
@@ -80,7 +82,7 @@ git -C "$NOTES" add notes/p/goals.md && git -C "$NOTES" commit -q -m first && gi
 running
 says "a worker is started" "$(hherd worker one -p p)" "worker started"
 check "a worker starts in the task's own worktree" "$(rg -c "tab create .*--cwd $WT --label one" "$SANDBOX/herdr-calls")" 1
-check "a worker starts on /task-work" "$(rg -c 'agent prompt w-one /task-work' "$SANDBOX/herdr-calls")" 1
+check "a worker starts on /task-work" "$(rg -c 'agent start w-one .* /task-work' "$SANDBOX/herdr-calls")" 1
 check "the worktree is on the branch named after the task" "$(git -C "$WT" branch --show-current)" one
 
 running one=working
@@ -96,6 +98,18 @@ running two=done
 says "wait ends when nobody works" "$(hherd wait -p p --every 100ms --seen two)" "no worker is working"
 running one=working
 says "a working worker is not closed" "$(hherd close one -p p)" "still working"
+
+echo '{"result":{"tabs":[]}}' > "$SANDBOX/tabs"
+says "start opens the coordinator" "$(hherd start p)" "coordinator started"
+check "the coordinator starts on /coordinate" "$(rg -c 'agent start c-p .* /coordinate' "$SANDBOX/herdr-calls")" 1
+touch "$SANDBOX/asks"
+says "a question while starting is not a failure" "$(hherd start p)" "coordinator started"
+rm "$SANDBOX/asks"
+running
+before=$(rg -c 'agent start' "$SANDBOX/herdr-calls")
+says "a running coordinator is not started again" "$(hherd start p --attach)" "already running"
+check "nothing was started for it" "$(rg -c 'agent start' "$SANDBOX/herdr-calls")" "$before"
+check "attach shows the coordinator's tab, then opens herdr" "$(tail -n 2 "$SANDBOX/herdr-calls" | tr '\n' '|')" "tab focus w1:t0||"
 
 echo '{"phase":"implement"}' > "$P/t/one/build-task.json"
 echo '{"done":true,"blocked":null}' > "$P/t/two/task.json"

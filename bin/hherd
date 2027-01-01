@@ -3,7 +3,8 @@
 # task it hands out. A project is a herdr workspace, its coordinator and each
 # worker a tab in it, named after the task.
 #
-#   hherd start <project>          pull the notes and open the coordinator
+#   hherd start <project>          pull the notes and open the coordinator;
+#                                  --attach shows it in this terminal
 #   hherd status [project]         who is running, and where each task stands
 #   hherd worker <task>            check a task out and start a worker on it
 #   hherd tell <task> <message>    send a worker a message
@@ -130,8 +131,14 @@ def agent-name [prefix: string, label: string] {
 
 def launch [pane: string, name: string, prompt: string] {
     sleep 1sec
-    herdr agent start $name --kind claude --pane $pane --timeout 60000 -- --permission-mode auto
-    herdr agent prompt $name $prompt
+    let r = (^herdr agent start $name --kind claude --pane $pane --timeout 60000 -- --permission-mode auto $prompt | complete)
+    if $r.exit_code == 0 { return }
+    let said = ([$r.stdout $r.stderr] | str join | str trim)
+    if ($said | str contains agent_not_ready) {
+        print $"($name) stopped at a question while starting; it goes on once that is answered in its tab"
+    } else {
+        die $"($name) did not start: ($said)"
+    }
 }
 
 def herdr-answers [] { (^herdr agent list | complete).exit_code == 0 }
@@ -155,8 +162,23 @@ def main [] {
 }
 
 # Open a project's coordinator, after pulling the notes
-def "main start" [project?: string] {
+def "main start" [
+    project?: string
+    --attach # Then open herdr in this terminal, at the coordinator
+] {
     let p = (project-or-here $project)
+    print (locked start-locked $p)
+    if $attach {
+        herdr tab focus (seats $p | where seat == $COORDINATOR | get 0.tab)
+        ^herdr
+    }
+}
+
+def locked [...args: string] {
+    must flock -w 120 (notes-repo | path join .git hherd.lock) $SELF ...$args
+}
+
+def "main start-locked" [p: string] {
     ensure-server
     let pulled = (^git -C (notes-repo) pull --rebase --autostash | complete)
     if $pulled.exit_code != 0 { die $"the notes could not be pulled: ($pulled.stderr | str trim)" }
@@ -168,7 +190,7 @@ def "main start" [project?: string] {
     }
     let seat = (seats $p | where seat == $COORDINATOR | get -o 0)
     if $seat != null and $seat.status != none {
-        print $"($p): the coordinator is already running. Attach with `herdr`."
+        print $"($p): the coordinator is already running"
         return
     }
     let pane = if $seat == null {
@@ -177,7 +199,7 @@ def "main start" [project?: string] {
         herdr pane list | get panes | where tab_id == $seat.tab | get 0.pane_id
     }
     launch $pane (agent-name c $p) "/coordinate"
-    print $"($p): coordinator started. Attach with `herdr`."
+    print $"($p): coordinator started"
 }
 
 # Who is running in a project, and where each of those tasks stands
@@ -267,7 +289,7 @@ def "main close" [task: string, --project (-p): string] {
 # Commit a project's notes, one commit per task, and push them
 def "main save" [project?: string] {
     let p = (project-or-here $project)
-    must flock -w 120 (notes-repo | path join .git hherd.lock) $SELF save-locked $p | print
+    print (locked save-locked $p)
 }
 
 def save-subject [group: string] {

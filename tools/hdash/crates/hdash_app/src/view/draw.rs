@@ -333,14 +333,24 @@ impl DashView {
         if !self.ui.chips.is_empty() {
             summary.push_str(&format!(" · {} shown", self.listed().len()));
         }
-        vec![
+        let mut items = vec![
             text("Work", Style::default().add_modifier(Modifier::BOLD)),
             text(&summary, Style::default().fg(DIM)),
             button("Show done", Control::ShowDone, self.ui.show_done).gap(3),
             button("Show backlog", Control::ShowBacklog, self.ui.backlog_mode),
             button("Refresh", Control::Refresh, self.poller.refreshing()),
             button("Clear cache", Control::ClearCache, false),
-        ]
+        ];
+        if let Some(project) = self
+            .model
+            .projects
+            .iter()
+            .find(|p| p.has_checkout && Some(&p.name) == self.ui.selected_project.as_ref())
+        {
+            let control = Control::Coordinator(project.name.clone());
+            items.push(button("Coordinator", control, false));
+        }
+        items
     }
 
     fn chip_items(&self, all_facts: &HashMap<TaskId, Facts>) -> Vec<Item_> {

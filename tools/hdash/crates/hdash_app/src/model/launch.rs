@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use hwt_core::{Roots, spawn_detached, spawn_detached_with};
+use hwt_core::{Roots, projects_root, spawn_detached, spawn_detached_with};
 
 use super::task::{Task, TaskId, notes_path, worktrees_root};
 
@@ -85,6 +85,8 @@ const TAB_ATTACH_SCRIPT: &str = "hwt aspect start $env.HDASH_TAB --no-tab --task
      --project $env.HDASH_PROJECT; hcdev tab $env.HDASH_TAB --task $env.HDASH_TASK \
      --project $env.HDASH_PROJECT --topic $env.HDASH_TOPIC --attach";
 
+const COORDINATOR_SCRIPT: &str = "hherd start $env.HDASH_PROJECT --attach";
+
 fn hold_on_error(cmd: &str) -> String {
     format!(
         "try {{ {cmd} }} catch {{|e| print $e.msg; print ''; print 'Failed. Press enter to close.'; input }}"
@@ -157,6 +159,17 @@ pub fn launch_tab(dir: &Path, spec: &LaunchSpec, name: &str) {
         &spec.session_title(),
         TAB_ATTACH_SCRIPT,
         &envs,
+    );
+}
+
+/// Attach to herdr in a new terminal, at the coordinator of `project`, starting it when it does
+/// not run.
+pub fn launch_coordinator(project: &str) {
+    launch_nu_with(
+        &projects_root().join(project).to_string_lossy(),
+        &format!("herdr-{project}"),
+        COORDINATOR_SCRIPT,
+        &[("HDASH_PROJECT", project)],
     );
 }
 

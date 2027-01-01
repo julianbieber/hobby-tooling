@@ -25,8 +25,8 @@ use ratatui::style::{Color, Style};
 
 use crate::focus::{Launches, activate, find_window};
 use crate::model::launch::{
-    Agent, Mode, launch_hcdev, launch_restore, launch_tab, launch_terminal, open_notes, open_tab,
-    open_url,
+    Agent, Mode, launch_coordinator, launch_hcdev, launch_restore, launch_tab, launch_terminal,
+    open_notes, open_tab, open_url,
 };
 use crate::model::task::Task;
 use crate::session::now_secs;
@@ -44,6 +44,7 @@ pub enum Action {
     Terminal(Task),
     Notes(Task),
     Tab(Task, String),
+    Coordinator(String),
 }
 
 /// Run the dashboard: in this terminal when there is one, else re-run in a fullscreen Alacritty.
@@ -282,6 +283,7 @@ impl App {
                 }
                 None => launch_tab(&task.dir, &task_spec(&task), &name),
             },
+            Action::Coordinator(project) => launch_coordinator(&project),
         }
     }
 
