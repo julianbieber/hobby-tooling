@@ -148,7 +148,8 @@ bootstrap-config: _root-notice
 
 # The `chobby` wrapper — bare claude on the hobby account — `happ`, which
 # starts and stops the app a task session runs, and `hrun`, which types a
-# command into the editor-mode `run` pane
+# command into the editor-mode `run` pane, and `hherd`, which runs a project's
+# coordinator and workers in herdr
 install-chobby: _root-notice
     #!/usr/bin/env bash
     set -euo pipefail
@@ -160,6 +161,8 @@ install-chobby: _root-notice
     echo "  linked happ -> {{BIN_DIR}}/happ"
     ln -sf "{{REPO_ROOT}}/bin/hrun" "{{BIN_DIR}}/hrun"
     echo "  linked hrun -> {{BIN_DIR}}/hrun"
+    ln -sf "{{REPO_ROOT}}/bin/hherd" "{{BIN_DIR}}/hherd"
+    echo "  linked hherd -> {{BIN_DIR}}/hherd"
     case ":$PATH:" in
         *":{{BIN_DIR}}:"*) ;;
         *) echo "  WARNING: {{BIN_DIR}} is not on PATH — add it or chobby won't resolve." ;;
@@ -248,6 +251,12 @@ install-shell: _root-notice
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/zellij/layouts/hlib.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-notes" "{{BIN_DIR}}/zj-notes"
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/bin/zj-understanding" "{{BIN_DIR}}/zj-understanding"
+
+# herdr's server as a user service on the hobby account, and its Claude integration; `hherd start` starts it
+install-herdr: _root-notice
+    @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/systemd/herdr-server.service" "$HOME/.config/systemd/user/herdr-server.service"
+    @systemctl --user daemon-reload
+    @CLAUDE_CONFIG_DIR="{{CONFIG_DIR}}" herdr integration install claude
 
 # The leftwm theme, as the one leftwm starts; takes effect at the next login or leftwm reload
 install-theme: _root-notice
@@ -433,6 +442,7 @@ test:
     cd tools/hlib && cargo test --locked
     cd tools/hmap && cargo test --locked
     bash scripts/test-aspect-state.sh
+    bash scripts/test-hherd.sh
 
 # ---------------------------------------------------------------------------
 # Uninstall
@@ -446,7 +456,7 @@ uninstall:
     #!/usr/bin/env bash
     set -euo pipefail
     rm -f "{{NU_DIR}}/hwt.nu" "{{NU_DIR}}/hcdev.nu" "{{ZJ_LAYOUTS}}/hobby-dev.kdl" "{{ZJ_LAYOUTS}}/hobby-claude.kdl" "{{ZJ_LAYOUTS}}/notes-task.kdl" "{{ZJ_LAYOUTS}}/hlib.kdl"
-    rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes" "{{BIN_DIR}}/zj-understanding"
+    rm -f "{{BIN_DIR}}/chobby" "{{BIN_DIR}}/hx-claude" "{{BIN_DIR}}/zj-notes" "{{BIN_DIR}}/zj-understanding" "{{BIN_DIR}}/hherd" "$HOME/.config/systemd/user/herdr-server.service"
     rm -f "$HOME/fun_worktrees/AGENTS.md"
     rm -f "{{CONFIG_DIR}}/settings.json" "{{CONFIG_DIR}}/CLAUDE.md"
     rm -f "{{CONFIG_DIR}}"/commands/*.md "{{CONFIG_DIR}}"/hooks/*.sh
