@@ -31,9 +31,10 @@ Consequences, all of which make this tooling smaller than its work counterpart:
 dotfiles/
   nushell/{hwt.nu, hcdev.nu}          # symlinked into ~/.config/nushell/
   zellij/{config.kdl, layouts/hobby-dev.kdl}   # symlinked into ~/.config/zellij/
+  systemd/                            # herdr's server as a user service, linked by `just install-herdr`
   leftwm/forest/                      # the leftwm theme, linked as ~/.config/leftwm/themes/current
   claude-md/                          # symlinked into ~/.claude-hobby/, ~/.vibe/ and ~/fun_worktrees/
-bin/{chobby, happ, hrun, hx-claude, zj-notes, zj-understanding}   # symlinked into ~/.local/bin/
+bin/{chobby, happ, hherd, hrun, hx-claude, zj-notes, zj-understanding}   # symlinked into ~/.local/bin/
 hooks/<name>/hook.sh                  # symlinked into ~/.claude-hobby/hooks/
 skills/<name>/{skill.md, README.md}   # symlinked into ~/.claude-hobby/commands/ and ~/.vibe/skills/
 settings/hobby.settings.json          # symlinked to ~/.claude-hobby/settings.json
@@ -616,6 +617,32 @@ binding is not already `:sh hrun`.
 The command is kept out of `.helix/` because the fork's workspace trust pins a hash of
 every file under it: a command stored there would make every `hrun set` stale the grant
 and need `:workspace-trust` again. So only the first binding in a worktree needs a trust.
+
+## A project can be run by a coordinator in herdr
+
+`hherd start <project>` opens the second way of working, beside `hcdev`: one
+session per project that I talk to (`/coordinate`), and one worker per task
+(`/task-work`) in a herdr tab. Both ways use the same notes, so a task moves
+between them at any stage:
+
+- `issue.md`, `task.json`, `business-context.md` and `build-task.json` keep
+  their format. `/task-work` runs `stage-plan`, `stage-implement`,
+  `stage-verify` and `stage-close` as they are, and replaces `frame` and `land`,
+  the two that need me in the session.
+- `goals.md` in the project's notes is new: goals, decisions, order, and how
+  many workers may run. `review.md` in a task's is new too.
+- Aspects stay with `/task-build`; `hherd worker` refuses a split task.
+
+**The notes hold the state, herdr only what runs.** A conversation exists on one
+machine, so a coordinator has to be able to start from the notes and git alone.
+`hherd` therefore stores nothing, and `hherd save` commits and pushes a
+project's notes as they change. This is the one exception to leaving the notes
+repo's commits to me.
+
+**A worker merges its own pull request**, once CI is green and a fresh agent has
+approved that commit. `hherd merge` is the only way it may, and checks both
+rather than trusting the worker's word. A repo without CI has nothing green, so
+there the merge stays mine.
 
 ## Two agents, Claude and Vibe, chosen beside the mode
 

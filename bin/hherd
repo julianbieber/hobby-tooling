@@ -1,0 +1,341 @@
+#!/usr/bin/env nu
+# Run a hobby project in herdr: one coordinator I talk to, and one worker per
+# task it hands out. A project is a herdr workspace, its coordinator and each
+# worker a tab in it, named after the task.
+#
+#   hherd start <project>          pull the notes and open the coordinator
+#   hherd status [project]         who is running, and where each task stands
+#   hherd worker <task>            check a task out and start a worker on it
+#   hherd tell <task> <message>    send a worker a message
+#   hherd wait [--seen a,b]        return once a worker not in --seen stops working
+#   hherd close <task>             close a worker's tab
+#   hherd save [project]           commit the project's notes and push them
+#   hherd merge                    merge the pull request of the task worktree it
+#                                  is called in, once checks and review allow it
+#
+# <project> defaults to the one the current directory belongs to. What is running
+# is asked from herdr every time; what a task is and how far it got is read from
+# the notes, so a machine that has only the notes and the repos can go on.
+
+const SELF = path self
+const COORDINATOR = "coordinator"
+const DEFAULT_WORKERS = 2
+
+def notes-repo [] { $env.HOME | path join fun_repos hobby-mimisbrunnr }
+def notes-of [project: string] { notes-repo | path join notes $project }
+
+def die [msg: string] {
+    print -e $"hherd: ($msg)"
+    exit 1
+}
+
+def --wrapped must [...command: string] {
+    let r = (^($command.0) ...($command | skip 1) | complete)
+    if $r.exit_code != 0 {
+        die $"`($command | str join ' ')` failed: ([$r.stdout $r.stderr] | str join | str trim)"
+    }
+    $r.stdout | str trim
+}
+
+def --wrapped herdr [...args: string] {
+    let out = (must herdr ...$args)
+    if ($out | is-empty) { {} } else { $out | from json | get -o result | default {} }
+}
+
+def hwt [command: string] {
+    must nu -n -c $"use ~/.config/nushell/hwt.nu *; ($command)"
+}
+
+def place [] {
+    for base in [fun_worktrees fun_repos] {
+        let root = ($env.HOME | path join $base)
+        if (pwd | str starts-with $"($root)/") {
+            let parts = (pwd | path relative-to $root | path split)
+            return {
+                project: $parts.0
+                task: (if $base == "fun_worktrees" and ($parts | length) >= 3 { $parts.2 } else { null })
+            }
+        }
+    }
+    { project: null, task: null }
+}
+
+def project-or-here [project?: string] {
+    let p = ($project | default (place).project)
+    if $p == null { die "no project given, and the current directory belongs to none" }
+    if not ($env.HOME | path join fun_repos $p | path exists) { die $"no checkout at ~/fun_repos/($p)" }
+    $p
+}
+
+def front-matter [file: path] {
+    if not ($file | path exists) { return {} }
+    let lines = (open --raw $file | lines)
+    if ($lines | get -o 0) != "---" { return {} }
+    try { $lines | skip 1 | take until {|l| $l == "---" } | str join "\n" | from yaml } catch { {} }
+}
+
+def read-json [file: path] {
+    try { open --raw $file | from json } catch { {} }
+}
+
+def task-record [project: string, task: string] {
+    let hits = (glob $"(notes-of $project)/*/($task)/task.json")
+    if ($hits | length) != 1 { die $"($project) has ($hits | length) tasks named ($task)" }
+    let dir = ($hits.0 | path dirname)
+    let meta = (read-json $hits.0)
+    let build = (read-json ($dir | path join build-task.json))
+    {
+        project: $project
+        topic: ($dir | path dirname | path basename)
+        task: $task
+        notes: $dir
+        done: ($meta.done? | default false)
+        blocked: $meta.blocked?
+        phase: $build.phase?
+        waiting_on: $build.waiting_on?
+        pr: $build.pr?
+    }
+}
+
+def workspace-of [project: string] {
+    herdr workspace list | get workspaces | where label == $project | get -o 0
+}
+
+def seats [project: string] {
+    let workspace = (workspace-of $project)
+    if $workspace == null { return [] }
+    let agents = (herdr agent list | get agents)
+    herdr tab list --workspace $workspace.workspace_id | get tabs | each {|tab|
+        let agent = ($agents | where tab_id == $tab.tab_id | get -o 0)
+        {
+            seat: $tab.label
+            status: ($agent.agent_status? | default none)
+            tab: $tab.tab_id
+            pane: $agent.pane_id?
+        }
+    }
+}
+
+def workers [project: string] {
+    seats $project | where {|s| $s.seat != $COORDINATOR and $s.seat !~ '^\d+$' }
+}
+
+def worker-limit [project: string] {
+    front-matter (notes-of $project | path join goals.md) | get -o workers | default $DEFAULT_WORKERS
+}
+
+def agent-name [prefix: string, label: string] {
+    $"($prefix)-($label | str lowercase | str replace -ra '[^a-z0-9_-]' '-')" | str substring 0..31
+}
+
+def launch [pane: string, name: string, prompt: string] {
+    sleep 1sec
+    herdr agent start $name --kind claude --pane $pane --timeout 60000 -- --permission-mode auto
+    herdr agent prompt $name $prompt
+}
+
+def herdr-answers [] { (^herdr agent list | complete).exit_code == 0 }
+
+def ensure-server [] {
+    let ours = ((^systemctl --user is-active herdr-server | complete).stdout | str trim) == "active"
+    if $ours and (herdr-answers) { return }
+    if (herdr-answers) {
+        die "a herdr server is running outside herdr-server.service, so its agents would use the wrong account; `herdr server stop` ends it and its agents"
+    }
+    must systemctl --user start herdr-server
+    for _ in 1..40 {
+        if (herdr-answers) { return }
+        sleep 250ms
+    }
+    die "herdr did not answer; see `journalctl --user -u herdr-server`"
+}
+
+def main [] {
+    print (open --raw $SELF | lines | skip 1 | take while { $in starts-with "#" } | each { str replace -r '^# ?' '' } | str join "\n")
+}
+
+# Open a project's coordinator, after pulling the notes
+def "main start" [project?: string] {
+    let p = (project-or-here $project)
+    ensure-server
+    let pulled = (^git -C (notes-repo) pull --rebase --autostash | complete)
+    if $pulled.exit_code != 0 { die $"the notes could not be pulled: ($pulled.stderr | str trim)" }
+
+    let here = ($env.HOME | path join fun_repos $p)
+    if (workspace-of $p) == null {
+        let made = (herdr workspace create --cwd $here --label $p --no-focus)
+        herdr tab rename $made.tab.tab_id $COORDINATOR
+    }
+    let seat = (seats $p | where seat == $COORDINATOR | get -o 0)
+    if $seat != null and $seat.status != none {
+        print $"($p): the coordinator is already running. Attach with `herdr`."
+        return
+    }
+    let pane = if $seat == null {
+        herdr tab create --workspace (workspace-of $p).workspace_id --cwd $here --label $COORDINATOR --no-focus | get root_pane.pane_id
+    } else {
+        herdr pane list | get panes | where tab_id == $seat.tab | get 0.pane_id
+    }
+    launch $pane (agent-name c $p) "/coordinate"
+    print $"($p): coordinator started. Attach with `herdr`."
+}
+
+# Who is running in a project, and where each of those tasks stands
+def "main status" [project?: string, --json] {
+    let p = (project-or-here $project)
+    let rows = (seats $p | each {|s|
+        let t = if $s.seat == $COORDINATOR or $s.seat =~ '^\d+$' { {} } else { try { task-record $p $s.seat } catch { {} } }
+        { seat: $s.seat, status: $s.status, phase: $t.phase?, waiting_on: $t.waiting_on?, pr: $t.pr?, done: $t.done? }
+    })
+    if $json { $rows | to json } else if ($rows | is-empty) { "nothing is running" } else { $rows | table --expand | into string }
+}
+
+# Check a task out and start a worker on it
+def "main worker" [task: string, --project (-p): string] {
+    let p = (project-or-here $project)
+    let t = (task-record $p $task)
+    if $t.done { die $"($task) is done" }
+    if $t.blocked != null { die $"($task) is blocked: ($t.blocked | to json -r)" }
+    if $t.phase == "aspects" { die $"($task) was split into aspects; finish it with /task-build" }
+
+    let running = (workers $p | where status != none)
+    if $task in $running.seat { die $"($task) already has a worker" }
+    let limit = (worker-limit $p)
+    if ($running | length) >= $limit { die $"($p) runs ($running | length) of ($limit) workers: ($running.seat | str join ', ')" }
+
+    let workspace = (workspace-of $p)
+    if $workspace == null { die $"($p) is not open; run `hherd start ($p)`" }
+    hwt $"hwt restore ($task) --project ($p) --topic ($t.topic) --no-cd"
+    let dir = ($env.HOME | path join fun_worktrees $p $t.topic $task)
+    for old in (workers $p | where seat == $task) { herdr tab close $old.tab }
+    let made = (herdr tab create --workspace $workspace.workspace_id --cwd $dir --label $task --no-focus)
+    launch $made.root_pane.pane_id (agent-name w $task) "/task-work"
+    print $"($task): worker started in ($dir)"
+}
+
+def worker-seat [project: string, task: string] {
+    let seat = (workers $project | where seat == $task | get -o 0)
+    if $seat == null { die $"($task) has no worker" }
+    $seat
+}
+
+# Send a worker a message
+def "main tell" [task: string, message: string, --project (-p): string] {
+    let seat = (worker-seat (project-or-here $project) $task)
+    if $seat.pane == null { die $"the worker of ($task) has exited; `hherd worker ($task)` starts a new one" }
+    herdr agent prompt $seat.pane $message
+    print $"($task): sent"
+}
+
+# Return once a worker stops working, naming each that has
+def "main wait" [
+    --project (-p): string
+    --seen: string = ""      # Workers already dealt with, comma-separated
+    --every: duration = 5sec # Time between two looks
+] {
+    let p = (project-or-here $project)
+    let seen = ($seen | split row "," | str trim)
+    mut before = []
+    loop {
+        let now = (workers $p)
+        let settled = ($now | where {|w| $w.status != working and $w.seat not-in $seen })
+        let both = ($settled | where seat in $before)
+        if ($both | is-not-empty) {
+            print ($both | each {|w|
+                let t = (task-record $p $w.seat)
+                $"($w.seat): ($w.status), phase ($t.phase | default none), waiting on ($t.waiting_on | default nothing)"
+            } | str join "\n")
+            return
+        }
+        if ($settled | is-empty) and ($now | where status == working | is-empty) {
+            print "no worker is working"
+            return
+        }
+        $before = $settled.seat
+        sleep $every
+    }
+}
+
+# Close a worker's tab; refused while it is working
+def "main close" [task: string, --project (-p): string] {
+    let seat = (worker-seat (project-or-here $project) $task)
+    if $seat.status == working { die $"($task) is still working" }
+    herdr tab close $seat.tab
+    print $"($task): closed"
+}
+
+# Commit a project's notes, one commit per task, and push them
+def "main save" [project?: string] {
+    let p = (project-or-here $project)
+    must flock -w 120 (notes-repo | path join .git hherd.lock) $SELF save-locked $p | print
+}
+
+def save-subject [group: string] {
+    let parts = ($group | path split | skip 1)
+    let label = ($parts | str join "/")
+    let dir = (notes-repo | path join $group)
+    if ($parts | length) < 3 or not ($dir | path join task.json | path exists) { return $"($label): update notes" }
+    let t = (task-record $parts.0 $parts.2)
+    if (read-json ($dir | path join task.json)).dropped? == true { return $"($label): dropped" }
+    if $t.done { return $"($label): done" }
+    if $t.waiting_on != null { return $"($label): ($t.phase), waiting" }
+    if $t.phase != null { return $"($label): ($t.phase)" }
+    $"($label): update issue"
+}
+
+def "main save-locked" [project: string] {
+    let repo = (notes-repo)
+    cd $repo
+    let paths = (must git status --porcelain -z -uall --no-renames -- $"notes/($project)"
+        | split row (char nul) | where { is-not-empty } | each { str replace -r '^.. ?' '' })
+    let groups = ($paths | group-by {|f| $f | path dirname | path split | take 4 | path join })
+    for group in ($groups | columns) {
+        let files = ($groups | get $group)
+        must git add -A -- ...$files
+        let subject = (save-subject $group)
+        must git commit -q -m $subject -- ...$files
+        print $subject
+    }
+    if (^git push -q | complete).exit_code == 0 {
+        print "pushed"
+        return
+    }
+    let pulled = (^git pull -q --rebase --autostash | complete)
+    if $pulled.exit_code != 0 {
+        ^git rebase --abort | complete | ignore
+        die $"the notes are committed here but not pushed, because another machine changed the same lines: ($pulled.stderr | str trim)"
+    }
+    must git push -q
+    print "pushed, after taking in the other machine's notes"
+}
+
+# Merge the current task's pull request. Refused unless the branch is pushed and
+# clean, every check has passed, the review approves this very commit, and the
+# task waits for nobody
+def "main merge" [] {
+    let here = (place)
+    if $here.task == null { die "not in a task worktree" }
+    let t = (task-record $here.project $here.task)
+    if $t.waiting_on != null { die $"waiting on: ($t.waiting_on)" }
+    if (must git status --porcelain | is-not-empty) { die "the worktree has uncommitted changes" }
+
+    let pr = (must gh pr view --json "url,state,isDraft,headRefOid,mergeable,statusCheckRollup" | from json)
+    if $pr.state != "OPEN" { die $"($pr.url) is ($pr.state)" }
+    if (must git rev-parse HEAD) != $pr.headRefOid { die "the branch and its pull request differ; push first" }
+
+    let checks = ($pr.statusCheckRollup | each {|c|
+        { name: ($c.name? | default $c.context?), result: (if $c.status? != null and $c.status != "COMPLETED" { $c.status } else { $c.conclusion? | default $c.state? }) }
+    })
+    if ($checks | is-empty) { die "the pull request has no checks, so there is no green CI to merge on; the user decides this merge" }
+    let bad = ($checks | where result not-in [SUCCESS NEUTRAL SKIPPED])
+    if ($bad | is-not-empty) { die $"checks not green: ($bad | each {|c| $'($c.name) ($c.result)' } | str join ', ')" }
+
+    let review = (front-matter ($t.notes | path join review.md))
+    if $review.verdict? != "approve" { die $"the review's verdict is ($review.verdict? | default 'missing')" }
+    if ($review.commit? | into string) != $pr.headRefOid { die "the review looked at another commit; review again" }
+    if $pr.mergeable == "CONFLICTING" { die "the branch conflicts with its base; rebase, then check and review again" }
+
+    if $pr.isDraft { must gh pr ready $pr.url }
+    must gh pr merge $pr.url --rebase --match-head-commit $pr.headRefOid
+    print $"merged ($pr.url)"
+}

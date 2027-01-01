@@ -1,0 +1,9 @@
+[Unit]
+Description=herdr server on the hobby Claude account
+
+[Service]
+WorkingDirectory=%h
+Environment=CLAUDE_CONFIG_DIR=%h/.claude-hobby
+Environment=SHELL=/bin/bash
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/herdr server
