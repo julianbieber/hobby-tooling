@@ -41,6 +41,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -e \"$HOME/.claude-hobby/hooks/herdr-agent-state.sh\" ] || bash \"$HOME/.claude-hobby/hooks/herdr-agent-state.sh\" session",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreToolUse": [
