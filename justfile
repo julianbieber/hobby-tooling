@@ -256,7 +256,9 @@ install-shell: _root-notice
 install-herdr: _root-notice
     @"{{REPO_ROOT}}"/scripts/link-dotfile.sh "{{REPO_ROOT}}/dotfiles/systemd/herdr-server.service" "$HOME/.config/systemd/user/herdr-server.service"
     @systemctl --user daemon-reload
-    @CLAUDE_CONFIG_DIR="{{CONFIG_DIR}}" herdr integration install claude
+    @settings=$(mktemp) && cp "{{CONFIG_DIR}}/settings.json" "$settings" \
+        && { CLAUDE_CONFIG_DIR="{{CONFIG_DIR}}" herdr integration install claude; rc=$?; \
+             cat "$settings" > "{{CONFIG_DIR}}/settings.json"; rm -f "$settings"; exit $rc; }
 
 # The leftwm theme, as the one leftwm starts; takes effect at the next login or leftwm reload
 install-theme: _root-notice

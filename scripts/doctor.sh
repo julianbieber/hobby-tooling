@@ -48,7 +48,7 @@ else
 fi
 n_stale_sk=$(find "$CFG/commands" -mindepth 1 -maxdepth 2 -xtype l 2>/dev/null | wc -l)
 [ "$n_stale_sk" -eq 0 ] || bad "$n_stale_sk skill links point at nothing" "just install-skills"
-n_hk=$(ls "$CFG"/hooks/*.sh 2>/dev/null | wc -l)
+n_hk=$(ls "$CFG"/hooks/*.sh 2>/dev/null | grep -vc '/herdr-agent-state\.sh$')
 want_hk=$(find "$HERE/../hooks" -mindepth 2 -maxdepth 2 -name hook.sh 2>/dev/null | wc -l)
 [ "$n_hk" -eq "$want_hk" ] && ok "$want_hk hooks installed" || bad "$n_hk/$want_hk hooks installed" "just install-hooks"
 # Named separately from the count because settings.json registers this one on
